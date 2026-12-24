@@ -2,10 +2,13 @@
 const $=s=>document.querySelector(s);
 const KEY='meowverse-collection-v1';
 let cards=[],state={owned:{},packs:0,tickets:0,best:0,wins:0,team:[],pets:{},pet:'',streak:{last:'',n:0},badges:[],daily:{date:'',tasks:[],games:0}},rarityFilter='all',activePack=[],revealSet=new Set(),newInPack=new Set(),toastTimer;
-let storageOK=true;
+let storageOK=true,lastRaw=null;
 function clean(s){if(!s||!s.owned||typeof s.owned!=='object'||Array.isArray(s.owned))return null;const n=v=>Number.isSafeInteger(v)&&v>=0?v:0;const pets=Object.fromEntries(Object.entries(s.pets&&typeof s.pets==='object'?s.pets:{}).filter(([k,v])=>/^[a-z]{2,12}$/.test(k)&&v&&typeof v.n==='string').map(([k,v])=>[k,{n:Array.from(v.n.replace(/[\u0000-\u001f<>]/g,'')).slice(0,8).join('')||'小貓'}]));return{pets,pet:typeof s.pet==='string'&&pets[s.pet]?s.pet:'',packs:n(s.packs),tickets:n(s.tickets),best:n(s.best),wins:n(s.wins),team:Array.isArray(s.team)?s.team.filter(Number.isSafeInteger).slice(0,3):[],daily:s.daily&&typeof s.daily==='object'?s.daily:{date:'',tasks:[],games:0},streak:{last:typeof(s.streak||{}).last==='string'?s.streak.last:'',n:n((s.streak||{}).n)},badges:Array.isArray(s.badges)?s.badges.filter(b=>typeof b==='string'):[],owned:Object.fromEntries(Object.entries(s.owned).filter(([k,v])=>/^\d+$/.test(k)&&Number.isSafeInteger(v)&&v>0))};}
-try{state=clean(JSON.parse(localStorage.getItem(KEY)||'null'))||state;}catch{storageOK=false;}
-function save(){if(window.cloudSave)cloudSave();try{localStorage.setItem(KEY,JSON.stringify(state));}catch{storageOK=false;$('#save-note').textContent='此瀏覽器無法儲存，關閉後收藏可能遺失';toast('儲存空間無法使用，收藏僅保留在本次畫面');}}
+try{lastRaw=localStorage.getItem(KEY);state=clean(JSON.parse(lastRaw||'null'))||state;}catch{storageOK=false;}
+function save(){persist();if(window.cloudSave)cloudSave();}
+// Another tab may have saved since we last looked: adopt its progress instead of overwriting it with ours.
+function refreshState(){if(!storageOK)return;try{const raw=localStorage.getItem(KEY);if(!raw||raw===lastRaw)return;const s=clean(JSON.parse(raw));if(!s)return;lastRaw=raw;state=s;}catch{return;}if(cards.length){renderStats();renderCollection();}}
+function persist(){try{const raw=JSON.stringify(state);localStorage.setItem(KEY,raw);lastRaw=raw;}catch{storageOK=false;$('#save-note').textContent='此瀏覽器無法儲存，關閉後收藏可能遺失';toast('儲存空間無法使用，收藏僅保留在本次畫面');}}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');}
 function toast(message){clearTimeout(toastTimer);$('#toast').textContent=message;$('#toast').classList.add('show');toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),3200);}
 function cardMarkup(card,interactive=false){const vol='VOL.0'+(card.series||1);return `<${interactive?'button':'div'} class="card" data-rarity="${card.rarity}" ${interactive?`type="button" data-card="${card.id}" aria-label="查看${card.name} ${card.rarity}卡牌"`:''}><div class="card-photo"><img src="${card.image}" alt="${card.name}" loading="lazy"></div><div class="card-top"><span class="card-series">MEOWVERSE · ${vol}</span><span class="rarity">${card.rarity}</span></div><span class="card-star">${card.rarity==='SEC'?'✺':card.rarity==='SSR'?'✦':card.rarity==='SR'?'✧':''}</span><div class="card-bottom"><span class="card-name">${card.name}</span><div class="card-meta"><span>日常即傳說</span><span>NO. ${String(card.id).padStart(3,'0')} · ${card.rarity==='SEC'?'SECRET':vol}</span></div></div></${interactive?'button':'div'}>`;}
@@ -90,4 +93,7 @@ const decodeSave=c=>new TextDecoder().decode(Uint8Array.from(atob(c),ch=>ch.char
 $('#export-save').addEventListener('click',async()=>{const code=encodeSave(state);try{await navigator.clipboard.writeText(code);toast('存檔碼已複製，貼到備忘錄收好 ✦');}catch{prompt('複製這串存檔碼：',code);}});
 $('#import-save').addEventListener('click',()=>{const code=prompt('貼上存檔碼：');if(!code)return;let s=null;try{s=clean(JSON.parse(decodeSave(code.trim())));}catch{}if(!s){toast('存檔碼無法辨識');return;}if(!confirm('還原會覆蓋這個瀏覽器目前的收藏，確定嗎？'))return;state=s;save();renderStats();renderCollection();toast('收藏已還原 ✦');});
 $('#share-card').addEventListener('click',async()=>{const c=cards.find(x=>x.id===Number($('#share-card').dataset.card));if(!c)return;const text=`我在喵宇宙抽到了 ${c.rarity}「${c.name}」！`,url=location.origin+location.pathname;try{if(navigator.share)await navigator.share({title:'喵宇宙 MEOWVERSE',text,url});else{await navigator.clipboard.writeText(`${text} ${url}`);toast('分享文字已複製 ✦');}}catch{}});
-window.addEventListener('focus',()=>{if(cards.length)renderMissions();});
+window.addEventListener('storage',e=>{if(e.key===KEY)refreshState();});
+window.addEventListener('pageshow',refreshState);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshState();});
+window.addEventListener('focus',()=>{refreshState();if(cards.length)renderMissions();});

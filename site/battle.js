@@ -124,6 +124,7 @@ function nextAlive(t,i){return t[i].hp>0?i:t.findIndex(f=>f.hp>0);}
 
 async function act(a,d,s,atkSel,defSel){
   const run=B.run,o=useSkill(a,d,s);
+  if(!B.friend&&!hasAlive(B.cpu)){state.wins++;save();B.prize=grantGameReward(B.date);}// settle now: closing the window during the animation must not lose the win
   const lines=[`${a.card.name} 使出「${s.n}」！`];
   const eff=[];
   if(o.dmg)eff.push(`造成 ${o.dmg} 點打擊${o.mult>1?'，效果拔群！':o.mult<1?'，效果不太好…':''}`);
@@ -169,10 +170,9 @@ function finish(win){
   let msg;
   if(B.friend)msg=win===true?'你贏了朋友的隊伍！🎉 友誼賽不計獎勵與勝場。':win===false?'朋友的隊伍比較強…再試一次，或換個隊伍！':'打了太久，大家都累了，這場平手。';
   else if(win===true){
-    state.wins++;
-    const r=grantGameReward(B.date);
+    const r=B.prize;
     msg=r==='ok'?'你贏了！🎉 抽卡券 +1，已經放進口袋。':r==='quota'?'你贏了！🎉 今天的 3 次獎勵已經領完，這場是練習賽。':'你贏了！🎉 新的一天開始了，重新挑戰即可領取今天的獎勵。';
-    save();renderStats();
+    renderStats();
   }else msg=win===false?'這次輸了…不過每張貓咪都是冠軍，再試一次！':'打了太久，大家都累了，這場平手。';
   say([msg]);$('#bt-again').hidden=false;
 }

@@ -44,6 +44,14 @@
 
 ## 版本更新紀錄
 
+### v4.3 · 存檔安全（2026-12-24）
+- 修正登入時斷線可能讓雲端存檔被空進度覆蓋的問題：現在每次上傳前一定先讀到雲端存檔，讀不到就不寫。
+- 兩台裝置改為合併「各自新增的部分」：花掉的抽卡券不會回來，分開賺的也不會少算。
+- 同時開多個分頁時進度會互相同步，舊分頁不會再把新進度蓋掉。
+- 同一台裝置換帳號登入時，兩個帳號的進度分開保存，不會混在一起。
+- 對戰獲勝後馬上關閉視窗，也會拿到勝場與獎勵。
+- 新增多裝置同步的自動測試，沒通過就不會發布。
+
 ### v4.2 · 限定贈禮卡「奶貓」（2026-10-29）
 - 新增限定贈禮卡 **#119 奶貓**（祕密閃卡）：所有玩家打開遊戲就會自動收到，不用抽、不用做任務。
 - 數值與 R 卡相同，另有一招專屬技能「奶音撒嬌」。
@@ -53,7 +61,7 @@
 
 ### v4.1 · Google 登入與雲端同步（2026-10-27）
 - 新增 **Google 登入同步**（選用）：登入後進度自動存到雲端，換裝置登入就能繼承。
-- 第一次登入時會把這個瀏覽器的進度與雲端合併：每張卡與每個數字取較大的一邊，不會因為合併而憑空變多。
+- 第一次登入時會把這個瀏覽器的進度與雲端合併：每張卡與每個數字取較大的一邊。（之後的合併方式已在 v4.3 重寫。）
 - 只儲存遊戲進度；不登入時一切照舊，存檔碼仍可使用。
 - 新增**更新彈窗**：每個版本只會對老玩家彈出一次，內容有更新重點與「開發者的話」；新玩家不會被打擾，頁尾的「更新說明」可以隨時再打開。
 
@@ -107,10 +115,10 @@ python3 -m http.server 8000 --directory site
 第一次發布，請在儲存庫 **Settings → Pages → Build and deployment → Source** 選 **GitHub Actions**。之後推送到 `main`，工作流程會檢查程式與卡圖，再自動發布 GitHub Pages。
 
 ```sh
-node --check site/app.js
-node --check site/battle.js
-node --check site/story.js
+for f in app battle story gift version; do node --check site/$f.js; done
+for f in cloud merge; do node --input-type=module --check < site/$f.js; done
 node scripts/validate.mjs
+node scripts/test-sync.mjs
 git add site README.md README.en.md scripts .github
 git commit -m "Update cat cards"
 git push origin main
@@ -168,6 +176,8 @@ service cloud.firestore {
 - `site/story.js`：故事冒險（劇本、5 隻夥伴小貓與加成）
 - `site/battle.js`：喵喵對戰（技能、數值與對戰流程）
 - `site/cloud.js`：Google 登入與雲端同步（Firebase）
+- `site/merge.js`：兩份存檔的合併規則
+- `scripts/test-sync.mjs`：多裝置同步測試（不需要安裝任何東西）
 - `site/version.js`：更新彈窗（版本號、更新重點與開發者的話）
 - `site/gift.js`：限定贈禮卡的自動發放與贈禮彈窗
 - `site/cards.json`：卡池資料

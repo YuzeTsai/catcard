@@ -44,6 +44,14 @@ Everything runs in the browser. Clearing browser data clears progress, and each 
 
 ## Changelog
 
+### v4.3 · Save safety (2026-12-24)
+- Fixed a dropped connection during sign-in letting empty progress overwrite the cloud save. Every upload now reads the cloud first, and writes nothing if it cannot.
+- Two devices now merge what each one added, so spent tickets stay spent and separate earnings all count.
+- Several open tabs keep each other up to date; an old tab no longer undoes newer progress.
+- Signing in with another account on the same device keeps the two accounts' progress separate.
+- Closing the battle window right after winning no longer loses the win and its reward.
+- Added an automatic multi-device sync test; a failing test stops the deployment.
+
 ### v4.2 · Limited gift card "Milk Kitten" (2026-10-29)
 - Added the limited gift card **#119 Milk Kitten** (secret rarity): every player receives it automatically on opening the game, with no drawing or tasks needed.
 - Stats match an R card, plus one exclusive skill, "Milky Cuddle".
@@ -53,7 +61,7 @@ Everything runs in the browser. Clearing browser data clears progress, and each 
 
 ### v4.1 · Google sign-in and cloud sync (2026-10-27)
 - Added optional **Google sign-in sync**: progress is saved to the cloud and follows you to other devices.
-- On first sign-in, this browser's progress is merged with the cloud: every card and number takes the larger side, so merging never inflates progress.
+- On first sign-in, this browser's progress is merged with the cloud: every card and number takes the larger side. (Later merges were rewritten in v4.3.)
 - Only game progress is stored. Without signing in everything works as before, and save codes still work.
 - Added an **update pop-up**: shown once per version to returning players with the highlights and a "note from the developer". New players are not interrupted, and the footer's "Update notes" button reopens it.
 
@@ -107,10 +115,10 @@ The game source lives in `site/`. There is nothing to install or build.
 For the first deployment, set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**. After that, every push to `main` runs the checks and publishes to GitHub Pages.
 
 ```sh
-node --check site/app.js
-node --check site/battle.js
-node --check site/story.js
+for f in app battle story gift version; do node --check site/$f.js; done
+for f in cloud merge; do node --input-type=module --check < site/$f.js; done
 node scripts/validate.mjs
+node scripts/test-sync.mjs
 git add site README.md README.en.md scripts .github
 git commit -m "Update cat cards"
 git push origin main
@@ -168,6 +176,8 @@ Also add the site's domain under Authentication → Settings → Authorized doma
 - `site/story.js`: story adventure (script, the 5 companion kittens and their bonuses)
 - `site/battle.js`: Meow Battle (skills, stats and battle flow)
 - `site/cloud.js`: Google sign-in and cloud sync (Firebase)
+- `site/merge.js`: rules for merging two saves
+- `scripts/test-sync.mjs`: multi-device sync test (nothing to install)
 - `site/version.js`: update pop-up (version number, highlights and the developer's note)
 - `site/gift.js`: automatic delivery of limited gift cards and the gift pop-up
 - `site/cards.json`: card data
