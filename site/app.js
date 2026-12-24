@@ -84,7 +84,7 @@ $('#close-pack').addEventListener('click',()=>$('#pack-dialog').close());
 $('#finish-pack').addEventListener('click',()=>{$('#pack-dialog').close();showTab('collection');});
 $('#reveal-all').addEventListener('click',revealAll);
 $('#pack-skip').addEventListener('click',()=>tearPack(true));
-$('#pack-dialog').addEventListener('close',()=>{packRun++;packLive=false;flushBadges();});
+$('#pack-dialog').addEventListener('close',()=>{if($('#pack-dialog').open)return;packRun++;packLive=false;flushBadges();});
 {let from=null;const foil=$('#pack-foil');// swipe right to tear; a plain tap or Enter works too
 foil.addEventListener('pointerdown',e=>{from=e.clientX;foil.setPointerCapture?.(e.pointerId);});
 foil.addEventListener('pointermove',e=>{if(from===null)return;const k=Math.max(0,Math.min(1,(e.clientX-from)/(foil.offsetWidth*.7)));$('#pack-stage').style.setProperty('--tear',k.toFixed(2));if(k>=1){from=null;tearPack();}});
@@ -143,6 +143,9 @@ const BADGES=[
 {id:'pets5',name:'一家人',desc:'遇見全部 5 隻小貓',ok:()=>Object.keys(state.pets).length>=5},
 {id:'win1',name:'初戰告捷',desc:'贏下第一場對戰',ok:()=>state.wins>=1},
 {id:'win10',name:'喵界鬥士',desc:'贏下 10 場對戰',ok:()=>state.wins>=10},
+{id:'vacuum',name:'拔掉插頭',desc:'擊退吸塵器大魔王',ok:()=>!!state.boss?.vacuum},
+{id:'bath',name:'乾乾爽爽',desc:'擊退洗澡水怪',ok:()=>!!state.boss?.bath},
+{id:'clipper',name:'守住手手',desc:'擊退指甲剪伯爵',ok:()=>!!state.boss?.clipper},
 {id:'chase',name:'反應神速',desc:'逗貓遊戲命中 12 次',ok:()=>state.best>=12}];
 function checkBadges(){const fresh=BADGES.filter(b=>!state.badges.includes(b.id)&&b.ok());if(!fresh.length)return;state.badges.push(...fresh.map(b=>b.id));save();heldBadges.push(...fresh.map(b=>b.name));if(!packLive)flushBadges();}
 function renderBadges(){$('#badges').innerHTML=BADGES.map(b=>{const on=state.badges.includes(b.id);return `<span class="badge ${on?'on':''}">${on?'✦':'○'} ${b.name}<small>${b.desc}</small></span>`;}).join('');}

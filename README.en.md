@@ -19,11 +19,11 @@ Turn everyday cat photos into a collectible card set: look after your cat, finis
 **Earn tickets**
 - Finish the three daily tasks (feed and water, clean the litter box, play for 10 minutes) for 1 ticket each.
 - Finish all three tasks for a bonus ticket and a growing care streak.
-- Win the Fish Memory game, hit the cat toy 8 times in 10 seconds, or win a Meow Battle for 1 ticket each. These three share 3 rewards per day.
+- Win the Fish Memory game, hit the cat toy 8 times in 10 seconds, win a Meow Battle, or beat a boss for 1 ticket each. These share 3 rewards per day.
 - Daily tasks reset at midnight Taiwan time (Asia/Taipei).
 
 **Open packs and collect**
-- One ticket opens one pack of 3 cards.
+- New players start with 3 tickets. One ticket opens one pack of 3 cards: swipe right to tear it, then flip the cards.
 - Your album only shows cards you have found. Duplicates add to a counter, and every 5 spare copies can be traded for 1 ticket (one copy of each card is always kept).
 - Achievement badges sit above the album. Each card has a one-line story, a type and skills, and cards you own can be shared.
 
@@ -32,17 +32,38 @@ Turn everyday cat photos into a collectible card set: look after your cat, finis
 - You name the kitten when you adopt it. It lives on the home page and your daily tasks use its name.
 - Each kitten gives a different battle bonus. One companion goes into battle at a time, and you can replay the story to meet the others.
 
-**Meow Battle**
-- Pick 3 cards in the Battle arena and take turns against the computer. Its team matches the rarity of yours.
-- **Type triangle:** ⚡ Naughty beats 💤 Lazy, 💤 Lazy beats 💗 Cute, 💗 Cute beats ⚡ Naughty. An advantage deals ×1.5 damage and a disadvantage ×0.7, so low-rarity cards can still win.
-- **Stats:** Mood (health), Cuteness (attack) and Fluff Shield (defense), set by rarity. A card whose mood hits zero simply "doesn't want to play any more".
-- **Skills:** every card has *Meow Punch*, plus skills from its type's shared pool: 1 for N, 2 for R, 3 for SR and above. SSR and secret cards also have one exclusive skill ★.
-- Skills can deal damage, heal, guard, weaken the opponent, charge up, drain mood, or ignore types and shields. Strong skills need a few turns of rest.
+**The window at home**
+- Your companion's photo fills the home screen as a window scene. Light, weather and holiday lights follow Taiwan time and season.
+- Stroke or tap the cat; each spot gets its own reaction. Daily tasks and the first stroke of the day grow your bond. It only ever grows and never affects battle strength.
+- Pick three favourite cards for "My Top Three".
+
+**Meow Battle (3 v 3)**
+- Pick 3 cards in the Battle arena. If you do not have enough, teammates are lent to you. The computer's team matches the rarity of yours.
+- **Read the cat:** before acting, the opponent shows a tell and the expected damage. Attack, curl up into a loaf to guard, swap cats, or use a skill.
+- **Type triangle:** ⚡ Naughty beats 💤 Lazy, 💤 Lazy beats 💗 Cute, 💗 Cute beats ⚡ Naughty. An advantage deals ×1.5 damage and a disadvantage ×0.7.
+- **Stats:** Mood (health), Cuteness (attack) and Fluff Shield (defense), set by rarity. A cat whose mood hits zero simply "doesn't want to play any more".
+- **Skills:** every card has *Meow Punch* and *Loaf Up*, plus skills from its type's shared pool: 1 for N, 2 for R, 3 for SR and above. SSR and secret cards also have one exclusive skill ★.
+- **Family Photo finisher:** hitting, blocking and using the right type fill the bond bar. A full bar unleashes a finisher that depends on your team's types.
+
+**Household bosses**
+- All three cats fight together against the Vacuum Overlord, the Bath Monster and Count Clipper. The boss marks its targets first; give each cat an order, trade two places if you like, then go all at once.
+- An angry boss charges a big attack. Deal enough damage together to interrupt it.
+
 - **Friend battle:** copy your team code (like `MEOW-13-50-2-6`) or an invite link and send it to a friend. They paste the code or open the link to challenge your team, played by the computer. Friendly matches give no reward and no win count.
 
 Everything runs in the browser. Clearing browser data clears progress, and each browser, device and domain keeps its own save. To switch devices, either press **Copy save code** in the page footer and paste it with **Restore save** on the new device, or press **Sign in with Google** on both and your progress is merged automatically. Signing in is optional; the whole game works without it.
 
 ## Changelog
+
+### v5.0 · A cat you can touch, a battle you can read (2026-12-24)
+- **Home** is now a window scene with your companion: stroking, bond levels, light and weather by time and season, greetings based on what you did, and three showcase cards you choose.
+- **Pack opening** rebuilt: tear it yourself, real card flips, a show for rare cards, and a skip button.
+- **Feel:** cards tilt with your finger or phone and the foil follows; sound (can be muted), vibration, particles and screen shake. "Reduce motion" is respected.
+- **Battle** rebuilt: a 3D-style arena, opponent tells, guarding, swapping and the Family Photo finisher.
+- Added **boss fights** and three badges.
+- New players start with 3 tickets, and missing teammates are lent, so an invited friend can play at once.
+- The album uses thumbnails (about 19 MB down to 4 MB), and shared links show a preview picture.
+- Fixed Milk Kitten being matched against opponents that were too strong.
 
 ### v4.3 · Save safety (2026-12-24)
 - Fixed a dropped connection during sign-in letting empty progress overwrite the cloud save. Every upload now reads the cloud first, and writes nothing if it cannot.
@@ -115,10 +136,11 @@ The game source lives in `site/`. There is nothing to install or build.
 For the first deployment, set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**. After that, every push to `main` runs the checks and publishes to GitHub Pages.
 
 ```sh
-for f in app battle fx gift home story version; do node --check site/$f.js; done
+for f in app battle boss engine fx gift home story version; do node --check site/$f.js; done
 for f in cloud merge; do node --input-type=module --check < site/$f.js; done
 node scripts/validate.mjs
 node scripts/test-sync.mjs
+node scripts/test-battle.mjs
 git add site README.md README.en.md scripts .github
 git commit -m "Update cat cards"
 git push origin main
@@ -126,13 +148,13 @@ git push origin main
 
 ### Adding cards
 
-Put the image in `site/assets/` and add an entry to `site/cards.json`. Keep the `id` of existing cards so players' collections stay matched. The number of everyday cards is counted automatically.
+Put the image in `site/assets/`, run `python3 scripts/make-thumbs.py` (needs Pillow) to make its thumbnail, and add an entry to `site/cards.json`. Keep the `id` of existing cards so players' collections stay matched. The number of everyday cards is counted automatically.
 
 | Field | Required | Notes |
 |---|---|---|
 | `id`, `name`, `rarity`, `image` | yes | Card number, name, rarity (N / R / SR / SSR / SEC), image under `assets/` |
 | `type` | yes | Battle type: `萌` (Cute), `懶` (Lazy) or `皮` (Naughty) |
-| `ex` | SSR and SEC | Exclusive skill, e.g. `{"n":"鼻尖碰碰","hit":18,"pierce":true}`; fields are described at the top of `site/battle.js` |
+| `ex` | SSR and SEC | Exclusive skill, e.g. `{"n":"鼻尖碰碰","hit":18,"pierce":true}`; fields are described at the top of `site/engine.js` |
 | `story` | optional | One-line story shown in the card detail |
 | `series` | optional | The VOL number on the card face; defaults to VOL.01 |
 | `base` | optional | Rarity whose battle stats and skill count the card uses (e.g. `"R"` for a secret card with R stats) |
@@ -173,11 +195,18 @@ Also add the site's domain under Authentication → Settings → Authorized doma
 - `site/index.html`: the game page
 - `site/style.css`: styling and holographic card effects
 - `site/app.js`: packs, tasks, mini-games, badges and saving
+- `site/home.js`: home window scene, stroking, bond and showcase cards
+- `site/fx.js`: sound, vibration, particles and card tilt
+- `site/play.css`: styles for the window, packs and arena
 - `site/story.js`: story adventure (script, the 5 companion kittens and their bonuses)
-- `site/battle.js`: Meow Battle (skills, stats and battle flow)
+- `site/engine.js`: rules, skills and stats for battles and bosses
+- `site/battle.js`: 3 v 3 arena, team picker and team codes
+- `site/boss.js`: boss fights
 - `site/cloud.js`: Google sign-in and cloud sync (Firebase)
 - `site/merge.js`: rules for merging two saves
 - `scripts/test-sync.mjs`: multi-device sync test (nothing to install)
+- `scripts/test-battle.mjs`: plays thousands of fights to check balance
+- `scripts/make-thumbs.py`: makes card thumbnails
 - `site/version.js`: update pop-up (version number, highlights and the developer's note)
 - `site/gift.js`: automatic delivery of limited gift cards and the gift pop-up
 - `site/cards.json`: card data

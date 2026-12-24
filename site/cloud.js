@@ -3,7 +3,7 @@
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
 import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
 import {getFirestore,doc,runTransaction} from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
-import {mergeMax,merge3} from './merge.js?v=20261224-v12';
+import {mergeMax,merge3} from './merge.js?v=20261224-v13';
 
 const app=initializeApp({
   apiKey:'AIzaSyAt3elTwsTNYwA7wc_2Ak4CAWfzGaUNbzo',
