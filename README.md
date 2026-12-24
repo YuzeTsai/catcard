@@ -10,7 +10,7 @@
 
 把家裡貓咪的日常照片做成一套收藏卡：先照顧主子、完成任務賺抽卡券，再拆卡包收集每一個可愛瞬間。收集到的卡還能組成 3 張的隊伍，和電腦進行「喵喵對戰」；走完一段故事冒險，還能領養一隻專屬小貓，陪你完成任務、在對戰時幫你加成。
 
-- **119 張卡片**，分成 VOL.01 到 VOL.04 四個系列，有 N / R / SR / SSR 四種稀有度，另有未知的祕密閃卡。
+- **126 張卡片**，分成 VOL.01 到 VOL.05 五個系列，有 N / R / SR / SSR 四種稀有度，另有未知的祕密閃卡。
 - **純網頁遊戲**：沒有後端、沒有帳號、沒有 AI API 呼叫，也沒有付費抽卡。
 - **進度存在自己的瀏覽器**，可以用存檔碼在不同裝置之間搬家；也可以選擇用 Google 登入，把進度同步到雲端。
 
@@ -39,6 +39,8 @@
 
 **喵喵對戰（3 對 3）**
 - 在「對戰場」選 3 張卡組隊；卡不夠時會先借你隊友，可以直接開戰。電腦的隊伍稀有度和你的相近。
+- **3D 擂台**：貓的照片去背後，會從卡片裡跳出來戰鬥。手機不支援 3D，或開啟「減少動態效果」時，會自動改用平面擂台。
+- **抓時機**：圈圈縮到白線時點一下，完美攻擊傷害 ×1.3，完美閃避只受一半傷害。按「抓時機」可以切換成自動（一律算「不錯」）。
 - **看穿貓心思**：對手出手前會先露出動作和預估傷害，你可以攻擊、縮成麵包防守、換貓上場，或使用技能。
 - **屬性相剋**：⚡皮 剋 💤懶，💤懶 剋 💗萌，💗萌 剋 ⚡皮。相剋時傷害 ×1.5，被剋時 ×0.7。
 - **數值**：心情值（血量）、萌力（攻擊）、護盾（防禦），由稀有度決定。心情值歸零就是「不想玩了」。
@@ -54,6 +56,13 @@
 遊戲完全在瀏覽器運行。清除瀏覽器資料會清除該瀏覽器的進度；不同網域、瀏覽器、裝置各自存檔。換裝置有兩種方式：在頁尾按「複製存檔碼」，到新裝置按「還原存檔」貼上；或在頁尾按「用 Google 登入同步」，兩邊登入同一個帳號就會自動合併進度。登入是選用的，不登入也能完整遊玩。
 
 ## 版本更新紀錄
+
+### v6.0 · 牠們從卡片裡跳出來了（2026-12-24）
+- 對戰與大魔王改為真正的 **3D 場景**（Three.js，進入對戰時才下載），有燈光、倒影、運鏡與配樂，每種屬性的攻擊演出都不同。
+- 每張卡的貓都做了**去背**，會從卡片裡跳出來；打開卡片詳情時也會跑出卡框。
+- 新增**抓時機**：攻擊與閃避都能點擊圈圈加成，也可以切換成自動。
+- 新增 7 張 VOL.05 卡片（#120–#126），卡池共 126 張。
+- 修正部分專屬技能的防禦在 v5.0 沒有作用的問題。
 
 ### v5.0 · 摸得到的貓，看得懂的對戰（2026-12-24）
 - **首頁**改為夥伴小貓的窗景，可以撫摸，新增默契等級、依時間與季節變化的光線和天氣、會說話的招呼語，以及自選的「我的鎮店三寶」。
@@ -137,7 +146,7 @@ python3 -m http.server 8000 --directory site
 
 ```sh
 for f in app battle boss engine fx gift home story version; do node --check site/$f.js; done
-for f in cloud merge; do node --input-type=module --check < site/$f.js; done
+for f in arena3d cloud merge; do node --input-type=module --check < site/$f.js; done
 node scripts/validate.mjs
 node scripts/test-sync.mjs
 node scripts/test-battle.mjs
@@ -148,13 +157,14 @@ git push origin main
 
 ### 新增卡片
 
-把圖片放進 `site/assets/`，執行 `python3 scripts/make-thumbs.py` 產生縮圖（需要 Pillow），再到 `site/cards.json` 加入卡片資料。保留原有卡片的 `id`，才能維持玩家收藏對應。日常卡片總數會自動計算。
+把圖片放進 `site/assets/`，在 `site/cards.json` 加入卡片資料，再執行 `python3 scripts/make-thumbs.py`（縮圖，需要 Pillow）和 `python3 scripts/make-cutouts.py`（去背，需要 macOS 14 以上、Pillow 和 numpy）。保留原有卡片的 `id`，才能維持玩家收藏對應。日常卡片總數會自動計算。
 
 | 欄位 | 必填 | 說明 |
 |---|---|---|
 | `id`, `name`, `rarity`, `image` | ✅ | 卡號、卡名、稀有度（N / R / SR / SSR / SEC）、`assets/` 內的圖片 |
 | `type` | ✅ | 對戰屬性：`萌`、`懶`、`皮` |
-| `ex` | SSR、SEC 必填 | 專屬技能，例如 `{"n":"鼻尖碰碰","hit":18,"pierce":true}`；可用欄位見 `site/engine.js` 開頭說明 |
+| `ex` | SSR、SEC 必填 | 專屬技能，例如 `{"n":"鼻尖碰碰","hit":18,"pierce":true}`，防禦寫 `"guard":1`；可用欄位見 `site/engine.js` 開頭說明 |
+| `cut` | 自動產生 | 去背後的貓在照片裡的位置，由 `make-cutouts.py` 寫入 |
 | `story` | 選填 | 一句小故事，顯示在卡片詳情 |
 | `series` | 選填 | 卡面的 VOL 編號，沒填就是 VOL.01 |
 | `base` | 選填 | 對戰時用哪個稀有度的數值與技能數（例如祕密閃卡想用 R 卡的數值就填 `"R"`） |
@@ -200,13 +210,15 @@ service cloud.firestore {
 - `site/play.css`：窗景、拆包、擂台的樣式
 - `site/story.js`：故事冒險（劇本、5 隻夥伴小貓與加成）
 - `site/engine.js`：對戰與大魔王的規則、技能和數值
-- `site/battle.js`：3 對 3 擂台畫面、組隊與隊伍代碼
+- `site/arena3d.js`：3D 舞台（場景、立體貓、鏡頭與招式特效）
+- `site/battle.js`：3 對 3 擂台流程、抓時機、組隊與隊伍代碼
 - `site/boss.js`：大魔王戰畫面
 - `site/cloud.js`：Google 登入與雲端同步（Firebase）
 - `site/merge.js`：兩份存檔的合併規則
 - `scripts/test-sync.mjs`：多裝置同步測試（不需要安裝任何東西）
 - `scripts/test-battle.mjs`：用真正的規則打上萬場，檢查對戰平衡
 - `scripts/make-thumbs.py`：產生卡片縮圖
+- `scripts/make-cutouts.py`、`scripts/cutout.swift`：把貓從照片裡去背
 - `site/version.js`：更新彈窗（版本號、更新重點與開發者的話）
 - `site/gift.js`：限定贈禮卡的自動發放與贈禮彈窗
 - `site/cards.json`：卡池資料

@@ -32,13 +32,52 @@ function paintBoss(){
   $('#boss-skills').innerHTML=f.hp?f.skills.map((s,i)=>moveButton(f,X.b,s,i,K.orders[K.sel]===s?'on':'')).join(''):'';
   $('#boss-swap').classList.toggle('on',K.swapping);$('#boss-swap').textContent=K.swapping?'選要交換的貓':K.swap?'⇄ 取消換位':'⇄ 換位子';
   $('#boss-go').textContent=X.plan.big?`一起上！（${total} / ${X.plan.need}）`:'一起上！';$('#boss-go').disabled=locked;$('#boss-swap').disabled=locked;
+  if(K.deep){T.marks(locked?[]:[0,1,2].filter(sp=>{const i=pos.indexOf(sp);return X.me[i].hp>0&&isMarked(X,i,pos)}).map(sp=>X.plan.pull?(sp+1)%3:sp));fit3D(bossBox);}
 }
-function freshOrders(){const X=K.X;K.orders=[0,1,2].map(i=>X.me[i].hp>0?bestHit(X,i):null);K.swap=null;K.swapping=false;if(X.me[K.sel].hp<=0)K.sel=[0,1,2].find(i=>X.me[i].hp>0)??0;}
+// HP numbers under the cats while a round is being acted out (cats = what has been shown so far)
+function paintSpots(cats){K.X.me.forEach((f,i)=>{const e=spotsEl.querySelector(`[data-cat="${i}"]`);if(!e)return;e.querySelector('.bt-hp i').style.width=`${cats[i]/f.max*100}%`;e.querySelector('small').textContent=`${cats[i]}/${f.max}`;});}
+function freshOrders(){const X=K.X;K.shown=X.b.hp;K.cats=X.me.map(f=>f.hp);K.orders=[0,1,2].map(i=>X.me[i].hp>0?bestHit(X,i):null);K.swap=null;K.swapping=false;if(X.me[K.sel].hp<=0)K.sel=[0,1,2].find(i=>X.me[i].hp>0)??0;}
 const catEl=i=>spotsEl.querySelector(`[data-cat="${i}"] .ar-mv`);
+async function playBoss3D(){
+  const X=K.X,run=K.run,gone=()=>!K||K.run!==run,{orders,swap,ult}=K,first=[0,1,2].find(i=>orders[i]?.hit&&X.me[i].hp>0);K.ult=false;K.swap=null;K.swapping=false;
+  $('#boss-plan').textContent='';T.marks([]);bossBox.classList.add('locked');
+  if(swap){const p=[...X.pos];[p[swap[0]],p[swap[1]]]=[p[swap[1]],p[swap[0]]];await T.slots(p);if(gone())return;}
+  let g='good';if(first!==undefined&&!ult){bossSay('一起上！',beatOn?'圈圈縮到白線時，點一下！':'');g=await timing(bossBox,'boss','attack',820);if(gone())return;}
+  const events=bossStrike(X,orders,swap,ult,TIMING.attack[g]);
+  if(X.result==='win')wonBoss();
+  let hp=K.shown;const cats=K.cats,plate=()=>{const real=X.b.hp;X.b.hp=hp;paintPlate($('#plate-boss'),X.b);X.b.hp=real;paintBond(bossBox,X.bond,X.me);paintSpots(cats);};
+  for(const e of events){
+    if(e.t==='ult'){bossSay(`全家福大招：${e.u.n}！`,e.u.d);setTimeout(()=>{if(!gone()){hp=Math.max(0,hp-e.dmg);popAt(bossBox,'boss',`-${e.dmg}`,'dmg big');plate();}},2650);await T.family(['cat0','cat1','cat2'],'boss',e.u.n);if(e.u.heal)X.me.forEach((f,i)=>{cats[i]=f.hp;});T.layout('boss',false);}
+    else if(e.t==='act'){
+      const f=X.me[e.i],{s,o}=e,id='cat'+e.i;bossSay(`${f.card.name} 使出「${s.n}」！`,effects(o));
+      if(s.ex){cutIn(f.card,s.n);await T.spotlight(id);if(gone())return;}
+      if(o.dmg){const w=Math.min(1,o.dmg/34+(s.ex?.25:0));await T.windup(id,'boss',moveStyle(f,s));if(gone())return;const hit=T.impact(id,'boss',moveStyle(f,s),o,w,g);await sleep(120);hp=Math.max(0,hp-o.dmg);popAt(bossBox,'boss',`-${o.dmg}`,w>.5?'dmg big':'dmg',.6+Math.random()*.4);plate();await hit;await Promise.race([T.goHome(id),sleep(160)]);}
+      else await T.aura(id,s.guard?'guard':s.charge?'charge':s.heal?'heal':'weak');
+      if(o.heal){cats[e.i]=Math.min(f.max,cats[e.i]+o.heal);popAt(bossBox,id,`+${o.heal}`,'heal');plate();}
+    }
+    if(gone())return;
+  }
+  if(!X.result){
+    const big=X.plan.big,broken=big&&X.total>=X.plan.need,marked=[0,1,2].filter(i=>X.me[i].hp>0&&isMarked(X,i));g='good';
+    if(!broken&&!X.stunned){
+      if(X.plan.pull){bossSay('好強的吸力！大家被吸得往右移了一格。');FX.sfx('whoosh');T.shake(.4);await T.slots(X.pos.map(p=>(p+1)%3),.5);if(gone())return;}
+      bossSay(big?`${X.b.card.name} ${X.def.big}！`:`${X.b.card.name} ${X.def.hit}！`,marked.length&&beatOn?'看準圈圈，點一下閃開！':'');
+      const wind=T.bossStrike(marked,big);if(marked.length)g=await timing(bossBox,'cat'+marked[0],'defend',big?1000:860);await wind;if(gone())return;
+    }
+    for(const e of bossAnswer(X,TIMING.defend[g])){
+      if(e.t==='broken'){bossSay(`打斷成功！${X.b.card.name} 一個踉蹌，沒力氣了。`);await T.stumble();}
+      else if(e.t==='stun'){bossSay(`${X.b.card.name} 看呆了，忘記出手。`);await sleep(800);}
+      else if(e.t==='boss'){const land=T.bossLand(e.hits,e.big);await sleep(210);for(const h of e.hits){cats[h.i]=Math.max(0,cats[h.i]-h.dmg);popAt(bossBox,'cat'+h.i,`-${h.dmg}`,h.blocked||g==='perfect'?'dmg blocked':'dmg big');}FX.buzz(e.big?[60,30,60]:30);plate();await land;if(!e.hits.length)bossSay('撲了個空！');const out=e.hits.filter(h=>h.ko);if(out.length){bossSay(out.map(h=>`${X.me[h.i].card.name} 累了，先去休息。`).join(''));await Promise.all(out.map(h=>T.tired('cat'+h.i)));T.wide();}}
+      if(gone())return;
+    }
+  }else{bossSay(`${X.b.card.name} 撐不住了！`);await T.tired('boss');if(gone())return;}
+  K.busy=false;freshOrders();paintBoss();if(X.result)bossEnd();
+}
+function wonBoss(){const X=K.X;state.wins++;(state.boss??={})[X.def.id]=(state.boss[X.def.id]||0)+1;save();K.prize=grantGameReward(K.date);}
 async function playBoss(){
-  if(!K||K.busy||K.X.result)return;const X=K.X,run=K.run,gone=()=>!K||K.run!==run;K.busy=true;
+  if(!K||K.busy||K.X.result)return;const X=K.X,run=K.run,gone=()=>!K||K.run!==run;K.busy=true;if(K.deep)return playBoss3D();
   const before={hp:X.b.hp,cats:X.me.map(f=>f.hp),pos:[...X.pos]},ult=K.ult,orders=K.orders,swap=K.swap,events=bossRound(X,orders,swap,ult);K.ult=false;
-  if(X.result==='win'){state.wins++;(state.boss??={})[X.def.id]=(state.boss[X.def.id]||0)+1;save();K.prize=grantGameReward(K.date);}
+  if(X.result==='win')wonBoss();
   // act it out from the "before" picture
   const after={hp:X.b.hp,cats:X.me.map(f=>f.hp),pos:X.pos};X.b.hp=before.hp;X.me.forEach((f,i)=>{f.hp=before.cats[i];});X.pos=before.pos;
   const nextPlan=X.plan,result=X.result;X.result='…';K.swap=null;
@@ -71,16 +110,21 @@ async function playBoss(){
 function bossEnd(){
   const win=K.X.result==='win',r=K.prize;
   bossSay(win?`${K.X.def.n}被趕回去了！🎉${r==='ok'?' 抽卡券 +1。':r==='quota'?' 今天的 3 次獎勵已經領完，這場是練習賽。':''}`:'這次被牠得逞了。被盯上的貓可以縮成麵包，或和隊友換位子。');
-  FX.sfx(win?'win':'lose');bossBox.classList.add('over',win?'won':'lost');
-  if(win){FX.burst(bossArt,{n:130,power:680,size:10,life:1.9,colors:['#d7ed8b','#f5d18e','#ff9eb5','#a7f5ff','#fff']});FX.anim(bossArt,[{transform:'none',opacity:1},{transform:'translate(260px,40px) rotate(50deg)',opacity:0}],{duration:900});bossArt.classList.add('gone');}
-  $('#boss-again').hidden=false;
+  FX.music(null);FX.sfx(win?'win':'lose');if(K.deep&&win)T.cheer([0,1,2].filter(i=>K.X.me[i].hp>0).map(i=>'cat'+i));bossBox.classList.add('over',win?'won':'lost');
+  if(win&&!K.deep){FX.burst(bossArt,{n:130,power:680,size:10,life:1.9,colors:['#d7ed8b','#f5d18e','#ff9eb5','#a7f5ff','#fff']});FX.anim(bossArt,[{transform:'none',opacity:1},{transform:'translate(260px,40px) rotate(50deg)',opacity:0}],{duration:900});bossArt.classList.add('gone');}
+  $('#boss-again').hidden=false;fit3D(bossBox);
 }
-function startBoss(n){
+async function startBoss(n){
   ensureDaily();const def=BOSSES[n],aura=activeAura(),me=myTeam().map(id=>fighter(cards.find(c=>c.id===id),aura));
-  K={X:newBossFight(def,me),n,sel:0,orders:[],swap:null,swapping:false,ult:false,busy:false,date:taipeiDate(),run:(K?.run||0)+1};
-  bossBox.classList.remove('over','won','lost');bossArt.classList.remove('gone');bossArt.innerHTML=BOSS_ART[def.id];$('#boss-title').textContent=def.n;$('#plate-boss').innerHTML=plateHTML(false);$('#boss-cut').hidden=true;$('#boss-again').hidden=true;
+  K={X:newBossFight(def,me),n,sel:0,orders:[],swap:null,swapping:false,ult:false,busy:true,deep:false,date:taipeiDate(),run:(K?.run||0)+1};
+  bossBox.classList.remove('over','won','lost','three');bossArt.classList.remove('gone');bossArt.innerHTML=BOSS_ART[def.id];$('#boss-title').textContent=def.n;$('#plate-boss').innerHTML=plateHTML(false);$('#boss-cut').hidden=true;$('#boss-again').hidden=true;
   freshOrders();paintBoss();if(!bossBox.open)bossBox.showModal();
-  bossSay(def.intro,def.rule);FX.sfx('omen');FX.anim(bossArt,[{transform:'translateY(-160px) scale(.6)',opacity:0},{transform:'translateY(12px) scale(1.06)',opacity:1,offset:.7},{transform:'none',opacity:1}],{duration:700});
+  bossSay(def.intro,def.rule);
+  const run=K.run,gone=()=>!K||K.run!==run,t=await open3D(bossBox,me.map(f=>f.card));if(gone())return;FX.music('boss');
+  if(t)bossBox.querySelector('.ar-hud').prepend(spotsEl);else bossStage.append(spotsEl);// under the cats in 3D, over the stage otherwise
+  if(t){K.deep=true;for(let i=0;i<3;i++){await T.seatCat('cat'+i,me[i].card,.6);T.actors['cat'+i].slot=i;}const a=await T.seatBoss(BOSS_ART[def.id],def.type);if(gone())return;a.g.visible=false;T.layout('boss');fit3D(bossBox);T.start();await T.bossEnter();}
+  else{FX.sfx('omen');await FX.anim(bossArt,[{transform:'translateY(-160px) scale(.6)',opacity:0},{transform:'translateY(12px) scale(1.06)',opacity:1,offset:.7},{transform:'none',opacity:1}],{duration:700});}
+  if(gone())return;K.busy=false;paintBoss();
 }
 spotsEl.addEventListener('click',e=>{
   const b=e.target.closest('[data-cat]');if(!b||!K||K.busy||K.X.result)return;const i=Number(b.dataset.cat);
@@ -93,6 +137,6 @@ $('#boss-go').addEventListener('click',playBoss);
 $('#boss-dialog .ult-btn').addEventListener('click',()=>{if(K&&!K.busy&&K.X.bond>=100){K.ult=true;playBoss();}});
 $('#boss-again').addEventListener('click',()=>startBoss(K.n));
 $('#close-boss').addEventListener('click',()=>bossBox.close());
-bossBox.addEventListener('close',()=>{if(K&&!bossBox.open)K.run++;renderBossMenu();});
+bossBox.addEventListener('close',()=>{if(K&&!bossBox.open){K.run++;FX.music(null);T?.stop();}renderBossMenu();});
 $('#boss-list').addEventListener('click',e=>{const b=e.target.closest('[data-boss]');if(b)startBoss(Number(b.dataset.boss));});
 renderBossMenu();

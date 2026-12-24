@@ -45,6 +45,7 @@ function renderBattleView(){
   $('#bt-team').innerHTML=[0,1,2].map(i=>{const c=cards.find(x=>x.id===myTeam()[i]);return i<state.team.length?tile(c,true):`<div class="bt-loan">${tile(c,false).replace('data-pick','data-loan')}<em>借你</em></div>`;}).join('');
   $('#bt-pool').innerHTML=mine.map(c=>tile(c,state.team.includes(c.id))).join('');
   if(typeof renderBossMenu==='function')renderBossMenu();
+  if(!$('#battle-view').hidden)load3D();// fetch the 3D stage while the team is being picked
   const need=Math.max(0,3-mine.length);
   $('#bt-pet').textContent=typeof activeKitten==='function'&&activeKitten()?`🐾 夥伴 ${petName()} 的加成：${activeKitten().auraText}`:'🐾 到「冒險」領養一隻小貓，牠會在對戰時為你的隊伍加成。';
   $('#bt-start').disabled=false;
@@ -93,9 +94,43 @@ function paintPlate(el,f,max=f.max){
 }
 function paintBond(root,bond,team){root.querySelector('.ar-bond i').style.width=`${bond}%`;const b=root.querySelector('.ult-btn'),full=bond>=100;b.disabled=!full;b.classList.toggle('full',full);b.textContent=full?`📸 ${finale(team).n}`:`默契 ${Math.round(bond)}%`;b.title=finale(team).d;}
 
+// ---- the 3D stage (arena3d.js), shared by both kinds of fight ----
+let T=null,loading3D=null;
+const STYLE={萌:'stamp',懶:'slam',皮:'dash'},moveStyle=(f,s)=>s===BASIC?'pounce':STYLE[f.type];
+function load3D(){// null when the phone cannot do it; the flat stage takes over
+  if(FX.calm)return Promise.resolve(null);
+  return loading3D??=import('./arena3d.js?v=20261224-v20').then(m=>{const c=document.createElement('canvas');c.className='stage3d';T=m.createStage(c);if(T){T.canvas=c;T.sound=FX.sfx;T.onLost=()=>{T=null;document.querySelectorAll('.arena.three').forEach(d=>{d.classList.remove('three');d.close();});toast('3D 畫面中斷了，已改用一般畫面');};}return T;}).catch(e=>{console.warn('3D stage unavailable',e);return T=null;});
+}
+async function open3D(dialog,teams){// put the stage in this dialog and get the cats ready
+  dialog.classList.add('loading3d');
+  const t=await Promise.race([load3D(),sleep(9000).then(()=>null)]);
+  if(t){t.stop();t.reset();dialog.querySelector('.ar-stage').prepend(t.canvas);const {month,day}=mood();t.room(new Date().getDay(),month===12&&day>=15);await Promise.race([t.preload(teams),sleep(8000)]);}
+  dialog.classList.toggle('three',!!t);dialog.classList.remove('loading3d');return t;
+}
+function fit3D(dialog){if(!T||!dialog.classList.contains('three'))return;const h=dialog.clientHeight||1;T.setInset((dialog.querySelector('.ar-hud').offsetHeight-14)/h);}
+addEventListener('resize',()=>document.querySelectorAll('.arena.three[open]').forEach(fit3D));
+const popAt=(dialog,id,text,cls,y=.85)=>{const p=T.screenPos(id,y),r=dialog.getBoundingClientRect(),e=document.createElement('span');e.className=`bt-pop free ${cls}`;e.textContent=text;e.style.left=`${p.x-r.left}px`;e.style.top=`${p.y-r.top}px`;dialog.append(e);setTimeout(()=>e.remove(),1000);};
+
+// ---- timing: a ring closes on the target, tap when it meets the line ----
+const BEAT_KEY='meowverse-beat';let beatOn=true;try{beatOn=localStorage.getItem(BEAT_KEY)!=='off';}catch{}
+const paintBeat=()=>document.querySelectorAll('[data-beat]').forEach(b=>{b.textContent=beatOn?'◎ 抓時機':'○ 自動';b.setAttribute('aria-pressed',String(beatOn));b.title=beatOn?'圈圈縮到白線時點一下':'不用點，一律算「不錯」';});
+document.addEventListener('click',e=>{if(!e.target.closest('[data-beat]'))return;beatOn=!beatOn;try{localStorage.setItem(BEAT_KEY,beatOn?'on':'off');}catch{}FX.sfx('tap');paintBeat();});
+function timing(dialog,id,mode,ms=780){
+  if(!T||!beatOn||!dialog.classList.contains('three'))return Promise.resolve('good');
+  return new Promise(done=>{
+    const e=document.createElement('div');e.className=`beat ${mode}`;e.innerHTML=`<i></i><u></u><b>${mode==='attack'?'出擊！':'閃！'}</b>`;dialog.append(e);
+    const t0=performance.now(),ring=e.querySelector('i');let over=false;
+    const finish=g=>{if(over)return;over=true;dialog.removeEventListener('pointerdown',tap,true);removeEventListener('keydown',key,true);e.classList.add('end',g);const w=e.querySelector('b');w.textContent=g==='perfect'?(mode==='attack'?'完美！':'完美閃避！'):g==='good'?'不錯！':mode==='attack'?'':'慢了';if(g!=='miss')FX.sfx(g);if(g==='perfect')FX.buzz(30);setTimeout(()=>e.remove(),520);done(g);};
+    const judge=()=>{const d=Math.abs(performance.now()-t0-ms);finish(d<85?'perfect':d<190?'good':'miss');};
+    const tap=x=>{if(x.target.closest('.ar-top'))return;x.preventDefault();x.stopPropagation();judge();},key=x=>{if(x.key===' '||x.key==='Enter'){x.preventDefault();x.stopPropagation();judge();}};
+    dialog.addEventListener('pointerdown',tap,true);addEventListener('keydown',key,true);
+    (function follow(){if(over)return;const k=(performance.now()-t0)/ms,p=T?.screenPos(id,.5)||{x:innerWidth/2,y:innerHeight/3},r=dialog.getBoundingClientRect();e.style.transform=`translate(${p.x-r.left}px,${p.y-r.top}px)`;ring.style.transform=`scale(${Math.max(.5,2.7-1.7*k)})`;e.classList.toggle('now',k>.86&&k<1.14);if((k-1)*ms>195||!dialog.open){finish('miss');return;}document.hidden?setTimeout(follow,30):requestAnimationFrame(follow);})();
+  });
+}
+
 // ---- 3 v 3 arena ----
 let B=null;
-const stageEl=$('#ar-stage'),catMe=$('#cat-me'),catFoe=$('#cat-cpu');
+const box=$('#battle-dialog'),stageEl=$('#ar-stage'),catMe=$('#cat-me'),catFoe=$('#cat-cpu');
 const say=(...lines)=>{$('#bt-log').innerHTML=lines.filter(Boolean).join('<br>');};
 function intentText(F){
   const f=F.cpu[F.ci],me=F.me[F.mi],s=F.intent;
@@ -107,44 +142,76 @@ function intentText(F){
   return['👅','開始舔毛','想恢復心情'];
 }
 function putCat(el,f){el.dataset.rarity=f.card.rarity;el.dataset.type=f.type;const i=el.querySelector('img');i.src=thumb(f.card);i.alt=f.card.name;el.querySelector('em').textContent=f.card.rarity;el.querySelector('span').textContent=TYPE_ICON[f.type];}
+function paintPlates(){paintPlate($('#plate-me'),B.F.me[B.mi]);paintPlate($('#plate-cpu'),B.F.cpu[B.ci]);paintBond(box,B.F.bond,B.F.me);}
 function paintBattle(){
   const F=B.F,me=F.me[B.mi],foe=F.cpu[B.ci],locked=B.busy||!!F.result;
-  paintPlate($('#plate-me'),me);paintPlate($('#plate-cpu'),foe);paintBond($('#battle-dialog'),F.bond,F.me);
+  paintPlates();
   $('#plate-cpu .bench').innerHTML=F.cpu.map((f,i)=>`<span class="dot ${f.hp?'':'ko'} ${i===B.ci?'cur':''}"></span>`).join('');
   catMe.classList.toggle('guarding',!!me.guard);catFoe.classList.toggle('guarding',!!foe.guard);catMe.classList.toggle('charging',me.charge);catFoe.classList.toggle('charging',foe.charge);
   const [icon,text,est]=intentText(F),bubble=$('#ar-intent');bubble.hidden=locked;bubble.innerHTML=`<b>${icon}</b><span>${text}<small>${est}</small></span>`;bubble.classList.toggle('danger',icon==='💥');
-  $('#battle-dialog').classList.toggle('locked',locked);
+  box.classList.toggle('locked',locked);
   $('#bt-skills').innerHTML=me.skills.map((s,i)=>moveButton(me,foe,s,i)).join('');
   $('#ar-bench').innerHTML=F.me.map((f,i)=>i===B.mi?'':`<button class="ar-sub" data-swap="${i}" data-type="${f.type}" ${f.hp?'':'disabled'}><img src="${thumb(f.card)}" alt=""><span><b>${f.card.name}</b><small>${f.hp?`${TYPE_ICON[f.type]}${f.type}${edge(f,foe)>1?' ▲':edge(f,foe)<1?' ▼':''}・${F.fresh||!F.intent.hit?'換上場':`換上挨 ${damage(foe,f,F.intent,.8)}`}`:'累了，在休息'}</small><i style="width:${f.hp/f.max*100}%"></i></span></button>`).join('');
+  fit3D(box);
 }
 const effects=o=>[o.dmg&&`造成 ${o.dmg} 點打擊${o.mult>1?'，效果拔群！':o.mult<1?'，效果不太好…':''}`,o.heal&&`恢復 ${o.heal} 點心情`,...o.notes].filter(Boolean).join('・');
-async function enter(el,f,foe){putCat(el,f);FX.sfx('swap');await FX.anim(el.querySelector('.ar-mv'),[{transform:`translate(${foe?170:-190}px,-20px) rotate(${foe?16:-16}deg)`,opacity:0},{transform:'translate(0,0) rotate(0) scale(1.05,.95)',opacity:1,offset:.75},{transform:'none',opacity:1}],{duration:380});}
-async function showSkill(e,mine){
-  const F=B.F,a=(mine?F.me:F.cpu)[e.from],d=(mine?F.cpu:F.me)[e.at],from=(mine?catMe:catFoe).querySelector('.ar-mv'),to=(mine?catFoe:catMe).querySelector('.ar-mv'),{s,o}=e;
-  say(`${a.card.name} 使出「${s.n}」！`,effects(o));
-  if(s.ex){FX.sfx('charge');stageEl.classList.add('star');pop(from,`★ ${s.n}`,'tag');await FX.anim(from,[{transform:'none',filter:'none'},{transform:'translateY(-16px) scale(1.12)',filter:'brightness(1.7) drop-shadow(0 0 22px #ffd27a)'}],{duration:420});}
-  if(o.dmg)await strike(from,to,o,{type:a.type,weight:o.dmg/d.max+(s.ex?.15:0),stage:stageEl});
-  else{FX.sfx(s.guard?'guard':s.weak?'weak':s.charge?'charge':'heal');FX.burst(center(s.weak?to:from),{n:12,power:130,gravity:-120,colors:s.heal?['#d7ed8b','#fff']:s.weak?['#9a8fd0','#6c6f86']:s.charge?['#ffb35c','#ff7d5c']:['#e8c98f','#fff']});await FX.anim(from,[{transform:'none'},{transform:s.guard?'scale(1.14,.84) translateY(10px)':'translateY(-14px)'},{transform:'none'}],{duration:420});}
-  if(o.heal)pop(from,`+${o.heal}`,'heal');
-  stageEl.classList.remove('star');
-}
+// Two ways to act the same thing out. `mine` = your cat is the one acting.
+const flat={
+  async enter(mine,f){const el=mine?catMe:catFoe;putCat(el,f);FX.sfx('swap');await FX.anim(el.querySelector('.ar-mv'),[{transform:`translate(${mine?-190:170}px,-20px) rotate(${mine?-16:16}deg)`,opacity:0},{transform:'translate(0,0) rotate(0) scale(1.05,.95)',opacity:1,offset:.75},{transform:'none',opacity:1}],{duration:380});},
+  leave:()=>FX.anim(catMe.querySelector('.ar-mv'),[{transform:'none',opacity:1},{transform:'translate(-190px,10px) rotate(-12deg)',opacity:0}],{duration:220}),
+  ready:async()=>'good',
+  async skill(mine,a,d,s,o){
+    const from=(mine?catMe:catFoe).querySelector('.ar-mv'),to=(mine?catFoe:catMe).querySelector('.ar-mv');
+    if(s.ex){FX.sfx('charge');stageEl.classList.add('star');pop(from,`★ ${s.n}`,'tag');await FX.anim(from,[{transform:'none',filter:'none'},{transform:'translateY(-16px) scale(1.12)',filter:'brightness(1.7) drop-shadow(0 0 22px #ffd27a)'}],{duration:420});}
+    if(o.dmg)await strike(from,to,o,{type:a.type,weight:o.dmg/d.max+(s.ex?.15:0),stage:stageEl});
+    else{FX.sfx(s.guard?'guard':s.weak?'weak':s.charge?'charge':'heal');FX.burst(center(s.weak?to:from),{n:12,power:130,gravity:-120});await FX.anim(from,[{transform:'none'},{transform:s.guard?'scale(1.14,.84) translateY(10px)':'translateY(-14px)'},{transform:'none'}],{duration:420});}
+    if(o.heal)pop(from,`+${o.heal}`,'heal');stageEl.classList.remove('star');
+  },
+  async ult(u,o){await familyPhoto($('#ult-cut'),B.F.me,u);const to=catFoe.querySelector('.ar-mv');FX.sfx('big');FX.shake(stageEl,16,520);FX.burst(to,{n:90,power:560,size:10,life:1.3,colors:['#ffd27a','#fff','#ff9eb5','#d7ed8b']});pop(to,`-${o.dmg}`,'dmg big');FX.anim(to,[{filter:'brightness(4)'},{filter:'none'}],{duration:500});paintPlates();await sleep(520);},
+  async tired(mine,last){const el=mine?catMe:catFoe;await tired(el.querySelector('.ar-mv'));if(last)el.classList.add('gone');},
+  win(){FX.burst({x:innerWidth/2,y:innerHeight*.35},{n:110,power:640,size:9,life:1.8,colors:['#d7ed8b','#f5d18e','#ff9eb5','#a7f5ff','#fff']});FX.anim(catMe.querySelector('.ar-mv'),[{transform:'none'},{transform:'translateY(-34px) rotate(5deg)'},{transform:'none'}],{duration:460,iterations:3});}};
+const deep={
+  async enter(mine,f,quick=true){const id=mine?'me':'foe';await T.seatCat(id,f.card);T.actors[id].g.visible=false;T.layout('duel',false);await T.enter(id,quick);},
+  leave:()=>T.leave('me'),
+  async ready(mine,a,s){// fly in while the ring closes
+    const id=mine?'me':'foe',to=mine?'foe':'me';if(s.ex){cutIn(a.card,s.n);await T.spotlight(id);}
+    if(!s.hit)return'good';const [,g]=await Promise.all([T.windup(id,to,moveStyle(a,s)),timing(box,to,mine?'attack':'defend')]);return g;},
+  async skill(mine,a,d,s,o,g){
+    const id=mine?'me':'foe',to=mine?'foe':'me',w=Math.min(1,o.dmg/d.max+(s.ex?.25:0));
+    if(o.dmg){const hit=T.impact(id,to,moveStyle(a,s),o,w,mine?g:g==='perfect'?'miss':g);await sleep(130);popAt(box,to,`-${o.dmg}`,o.blocked||!mine&&g==='perfect'?'dmg blocked':w>.42?'dmg big':'dmg');if(o.mult>1)popAt(box,to,'效果拔群！','tag',1.15);paintPlates();FX.buzz(w>.42?[45,20,30]:22);await hit;if(o.heal)popAt(box,id,`+${o.heal}`,'heal');await Promise.race([T.goHome(id),sleep(190)]);}// the next move may begin while this cat is still landing
+    if(s.guard||s.charge||s.heal&&!o.dmg)await T.aura(id,s.guard?'guard':s.charge?'charge':'heal');
+    if(s.weak&&!o.dmg)await T.aura(to,'weak');
+    if(o.heal&&!o.dmg)popAt(box,id,`+${o.heal}`,'heal');
+  },
+  async ult(u,o){const F=B.F,ids=[];// bring the whole team in for the picture
+    for(let i=0;i<3;i++){const id=i===B.mi?'me':'pal'+i;if(id!=='me'){await T.seatCat(id,F.me[i].card);T.actors[id].g.visible=false;}ids.push(id);}
+    const mid=ids.indexOf('me');[ids[1],ids[mid]]=[ids[mid],ids[1]];setTimeout(()=>{if(T&&B?.F===F){popAt(box,'foe',`-${o.dmg}`,'dmg big');paintPlates();}},FX.calm?200:2650);
+    await T.family(ids,'foe',u.n);for(const id of ids)if(id!=='me')T.remove(id);paintPlates();},
+  tired:mine=>T.tired(mine?'me':'foe'),
+  win(){T.cheer(['me']);}};
+let view=flat;
+function cutIn(card,name){const e=document.createElement('div');e.className='cutin';e.dataset.type=card.type;e.innerHTML=`<img src="assets/cut/cat-${card.id}.webp" alt=""><b>${name}</b>`;(document.querySelector('dialog.arena[open]')||document.body).append(e);setTimeout(()=>e.remove(),1150);}
 async function turn(move){
   if(!B||B.busy||B.F.result)return;
   const F=B.F,run=B.run,gone=()=>!B||B.run!==run;B.busy=true;
-  const e=playerMove(F,move);
+  box.classList.add('locked');$('#ar-intent').hidden=true;
+  const me=F.me[B.mi],foe=F.cpu[B.ci];let g='good';
+  if(move.s){say(`${me.card.name} 使出「${move.s.n}」！`,view===deep&&move.s.hit&&beatOn?'圈圈縮到白線時，點一下！':'');g=await view.ready(true,me,move.s);if(gone())return;}
+  const e=playerMove(F,move,move.s?.hit?TIMING.attack[g]:1);
   if(F.result==='win'&&!B.friend){state.wins++;save();B.prize=grantGameReward(B.date);}// settle now: closing the window during the show must not lose the win
-  $('#battle-dialog').classList.add('locked');$('#ar-intent').hidden=true;
-  if(e.ult){say(`全家福大招：${e.ult.n}！`);await familyPhoto($('#ult-cut'),F.me,e.ult);if(gone())return;const to=catFoe.querySelector('.ar-mv');FX.sfx('big');FX.shake(stageEl,16,520);FX.burst(to,{n:90,power:560,size:10,life:1.3,colors:['#ffd27a','#fff','#ff9eb5','#d7ed8b']});pop(to,`-${e.o.dmg}`,'dmg big');FX.anim(to,[{filter:'brightness(4)'},{filter:'none'}],{duration:500});B.busy=true;paintBattle();await sleep(520);}
-  else if(e.swap!==undefined){await FX.anim(catMe.querySelector('.ar-mv'),[{transform:'none',opacity:1},{transform:'translate(-190px,10px) rotate(-12deg)',opacity:0}],{duration:220});if(gone())return;B.mi=e.swap;say(`${F.me[B.mi].card.name} 上場！`);await enter(catMe,F.me[B.mi],false);paintBattle();}
-  else{await showSkill(e,true);if(gone())return;paintBattle();await sleep(170);}
-  if(gone())return;
-  if(e.ko){say(`${F.cpu[e.at].card.name} 不想玩了…`);await tired(catFoe.querySelector('.ar-mv'));if(gone())return;if(F.result)catFoe.classList.add('gone');else{B.ci=F.ci;paintBattle();await enter(catFoe,F.cpu[B.ci],true);if(gone())return;}}
+  if(e.ult){say(`全家福大招：${e.ult.n}！`,e.ult.d);await view.ult(e.ult,e.o);}
+  else if(e.swap!==undefined){await view.leave();if(gone())return;B.mi=e.swap;say(`${F.me[B.mi].card.name} 上場！`);paintBattle();await view.enter(true,F.me[B.mi]);}
+  else{say(`${me.card.name} 使出「${e.s.n}」！`,effects(e.o));await view.skill(true,me,foe,e.s,e.o,g);}
+  if(gone())return;paintBattle();await sleep(view===deep?60:170);if(gone())return;
+  if(e.ko){say(`${F.cpu[e.at].card.name} 不想玩了…`);await view.tired(false,!!F.result);if(gone())return;if(!F.result){B.ci=F.ci;paintBattle();await view.enter(false,F.cpu[B.ci]);if(gone())return;}}
   if(F.result)return finish();
-  const c=cpuMove(F);
-  if(c.skip){say(`${F.cpu[B.ci].card.name} ${e.ult?.stun?'忘記自己原本想做什麼了。':'還在東張西望。'}`);await sleep(420);}
-  else{await showSkill(c,false);if(gone())return;paintBattle();await sleep(170);}
-  if(gone())return;
-  if(c.ko){say(`${F.me[c.at].card.name} 不想玩了…`);await tired(catMe.querySelector('.ar-mv'));if(gone())return;if(F.result)catMe.classList.add('gone');else{B.mi=F.mi;paintBattle();await enter(catMe,F.me[B.mi],false);if(gone())return;}}
+  const a=F.cpu[B.ci],d=F.me[B.mi],s=F.intent;
+  if(F.fresh){cpuMove(F);say(`${a.card.name} ${e.ult?.stun?'忘記自己原本想做什麼了。':'還在東張西望。'}`);await sleep(420);}
+  else{
+    say(`${a.card.name} 使出「${s.n}」！`,view===deep&&s.hit&&beatOn?'看準圈圈，點一下閃開！':'');g=await view.ready(false,a,s);if(gone())return;
+    const c=cpuMove(F,s.hit?TIMING.defend[g]:1);say(`${a.card.name} 使出「${s.n}」！`,effects(c.o));await view.skill(false,a,d,s,c.o,g);if(gone())return;paintBattle();await sleep(view===deep?60:170);if(gone())return;
+    if(c.ko){say(`${d.card.name} 不想玩了…`);await view.tired(true,!!F.result);if(gone())return;if(!F.result){B.mi=F.mi;paintBattle();await view.enter(true,F.me[B.mi]);if(gone())return;}}
+  }
   if(F.result)return finish();
   B.busy=false;paintBattle();
 }
@@ -154,26 +221,29 @@ function finish(){
   say(B.friend?(win?'你贏了朋友的隊伍！🎉 友誼賽不計獎勵與勝場。':F.result==='lose'?'朋友的隊伍比較強…再試一次，或換個隊伍！':'打了太久，大家都累了，這場平手。')
     :win?(r==='ok'?'你贏了！🎉 抽卡券 +1，已經放進口袋。':r==='quota'?'你贏了！🎉 今天的 3 次獎勵已經領完，這場是練習賽。':'你贏了！🎉 新的一天開始了，重新挑戰即可領取今天的獎勵。')
     :F.result==='lose'?'這次輸了…看看牠的動作再決定要防守還是換貓，下次一定行！':'打了太久，大家都累了，這場平手。');
-  FX.sfx(win?'win':'lose');
-  if(win){FX.burst({x:innerWidth/2,y:innerHeight*.35},{n:110,power:640,size:9,life:1.8,colors:['#d7ed8b','#f5d18e','#ff9eb5','#a7f5ff','#fff']});FX.anim(catMe.querySelector('.ar-mv'),[{transform:'none'},{transform:'translateY(-34px) rotate(5deg)'},{transform:'none'}],{duration:460,iterations:3});}
-  $('#battle-dialog').classList.add('over');$('#bt-again').hidden=false;$('#bt-again').focus({preventScroll:true});
+  FX.music(null);FX.sfx(win?'win':'lose');if(win)view.win();
+  box.classList.add('over');$('#bt-again').hidden=false;$('#bt-again').focus({preventScroll:true});fit3D(box);
 }
-function startBattle(friend){// friend = card ids of a friend's team (played by the computer), none = random opponent
+async function startBattle(friend){// friend = card ids of a friend's team (played by the computer), none = random opponent
   ensureDaily();
   const aura=typeof activeAura==='function'?activeAura():{},me=myTeam().map(id=>fighter(cards.find(c=>c.id===id),aura));
   B={F:newFight(me,friend?friend.map(id=>fighter(cards.find(c=>c.id===id))):cpuTeam(me)),mi:0,ci:0,friend:friend||null,busy:true,date:taipeiDate(),run:(B?.run||0)+1};
-  const d=$('#battle-dialog'),run=B.run;d.classList.remove('over');catMe.classList.remove('gone');catFoe.classList.remove('gone');$('#bt-again').hidden=true;$('#ult-cut').hidden=true;stageEl.dataset.room=new Date().getDay();
+  const run=B.run,F=B.F,gone=()=>!B||B.run!==run;box.classList.remove('over','three');catMe.classList.remove('gone');catFoe.classList.remove('gone');$('#bt-again').hidden=true;$('#ult-cut').hidden=true;stageEl.dataset.room=new Date().getDay();
   $('#ar-title').textContent=friend?'友誼賽':state.daily.games>=3?'練習賽':'喵喵對戰';
-  $('#plate-me').innerHTML=plateHTML(false);$('#plate-cpu').innerHTML=plateHTML(true);putCat(catMe,me[0]);putCat(catFoe,B.F.cpu[0]);paintBattle();
-  if(!d.open)d.showModal();
+  $('#plate-me').innerHTML=plateHTML(false);$('#plate-cpu').innerHTML=plateHTML(true);putCat(catMe,me[0]);putCat(catFoe,F.cpu[0]);paintBattle();
+  if(!box.open)box.showModal();
   say(typeof petName==='function'&&petName()?`🐾 ${petName()} 為隊伍加油：${activeKitten().auraText}`:'',friend?'友誼賽開始！（不計獎勵）':state.daily.games>=3?'今天的獎勵已領完，這場是練習賽。':'看懂對手的動作，再決定怎麼做。');
-  FX.sfx('drop');Promise.all([enter(catMe,me[0],false),enter(catFoe,B.F.cpu[0],true)]).then(()=>{if(B?.run===run){B.busy=false;paintBattle();}});
+  view=await open3D(box,[...F.me,...F.cpu].map(f=>f.card))?deep:flat;if(gone())return;
+  FX.music('duel');
+  if(view===deep){await T.seatCat('me',me[0].card);await T.seatCat('foe',F.cpu[0].card);if(gone())return;T.actors.me.g.visible=T.actors.foe.g.visible=false;T.layout('duel');fit3D(box);T.start();await sleep(350);await T.enter('foe');if(gone())return;await T.enter('me');}
+  else{FX.sfx('drop');await Promise.all([flat.enter(true,me[0]),flat.enter(false,F.cpu[0])]);}
+  if(gone())return;B.busy=false;paintBattle();
 }
 $('#bt-skills').addEventListener('click',e=>{const b=e.target.closest('[data-skill]');if(b&&B&&!B.busy){const s=B.F.me[B.mi].skills[Number(b.dataset.skill)];if(s&&ready(B.F.me[B.mi],s))turn({s});}});
 $('#ar-bench').addEventListener('click',e=>{const b=e.target.closest('[data-swap]');if(b&&B&&!B.busy&&B.F.me[Number(b.dataset.swap)].hp>0)turn({swap:Number(b.dataset.swap)});});
 $('#battle-dialog .ult-btn').addEventListener('click',()=>{if(B&&!B.busy&&B.F.bond>=100)turn({ult:true});});
 $('#close-battle').addEventListener('click',()=>$('#battle-dialog').close());
-$('#battle-dialog').addEventListener('close',()=>{if(B&&!$('#battle-dialog').open)B.run++;});// this event arrives late; a new fight may already be open
+$('#battle-dialog').addEventListener('close',()=>{if(B&&!box.open){B.run++;FX.music(null);T?.stop();}});// this event arrives late; a new fight may already be open
 
 $('#bt-pool').addEventListener('click',e=>{const b=e.target.closest('[data-pick]');if(b)pickCard(b.dataset.pick);});
 $('#bt-team').addEventListener('click',e=>{const b=e.target.closest('[data-pick]');if(b)pickCard(b.dataset.pick);});
@@ -184,4 +254,5 @@ $('#bt-copy-link').addEventListener('click',()=>copyText(inviteLink(state.team),
 $('#bt-friend-go').addEventListener('click',()=>{const ids=parseCode($('#bt-code').value);if(!ids){toast('代碼無法辨識，請確認有貼完整（例如 MEOW-13-50-2-6）');return;}startBattle(ids);});
 const invite=new URLSearchParams(location.search).get('team');// opened from a friend's invite link
 if(invite){$('#bt-code').value=invite;showTab('battle');toast('收到朋友的挑戰！選好你的隊伍，再按「挑戰朋友」');}
+paintBeat();
 if(cards.length)renderBattleView();

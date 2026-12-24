@@ -8,6 +8,8 @@ vm.runInContext(`
 const rnd=a=>a[Math.floor(Math.random()*a.length)];
 function team(r){const by=CARDS.filter(c=>c.rarity===r&&!c.gift),t=[];while(t.length<3){const c=rnd(by);if(!t.includes(c))t.push(c);}return t.map(c=>fighter(c));}
 const best=(a,d)=>a.skills.filter(s=>ready(a,s)&&s.hit).sort((x,y)=>damage(a,d,y)-damage(a,d,x))[0],shield=a=>a.skills.filter(s=>s.guard&&ready(a,s)).sort((x,y)=>x.guard%1-y.guard%1)[0];
+// how well each kind of player hits the timing ring: [perfect, good]
+const HAND={random:[.12,.33],mash:[.3,.45],reader:[.45,.42],auto:[0,1]},grade=who=>{const u=Math.random(),[p,g]=HAND[who];return u<p?'perfect':u<p+g?'good':'miss';};
 const duel={// how three kinds of player choose
  random:F=>{const a=F.me[F.mi];return rnd([...a.skills.filter(s=>ready(a,s)).map(s=>({s})),...[0,1,2].filter(i=>i!==F.mi&&F.me[i].hp>0).map(swap=>({swap})),...(F.bond>=100?[{ult:true}]:[])]);},
  mash:F=>F.bond>=100?{ult:true}:{s:best(F.me[F.mi],F.cpu[F.ci])},
@@ -32,16 +34,17 @@ function replay(X,b,ev){// the same steps boss.js animates must end at the engin
   }
   return b.hp===X.b.hp&&b.cats.every((h,i)=>h===X.me[i].hp)&&b.pos.every((p,i)=>p===X.pos[i]);
 }
-globalThis.playDuel=(who,r,n)=>{let win=0,turns=0,draws=0;for(let i=0;i<n;i++){const F=newFight(team(r),team(r));while(!F.result){playerMove(F,duel[who](F));if(!F.result)cpuMove(F);}win+=F.result==='win';draws+=F.result==='draw';turns+=F.turns;}return{win:win/n*100,draws:draws/n*100,turns:turns/n};};
-globalThis.playBoss=(who,r,k,n)=>{let win=0,turns=0,ok=true;for(let i=0;i<n;i++){const X=newBossFight(BOSSES[k],team(r));while(!X.result){const b={hp:X.b.hp,cats:X.me.map(f=>f.hp),pos:[...X.pos]},m=boss[who](X),ev=bossRound(X,...m);ok&&=replay(X,b,ev);}win+=X.result==='win';turns+=X.turns;}return{win:win/n*100,turns:turns/n,ok};};`,ctx);
+globalThis.playDuel=(who,r,n)=>{let win=0,turns=0,draws=0;for(let i=0;i<n;i++){const F=newFight(team(r),team(r));while(!F.result){playerMove(F,duel[who==='auto'?'mash':who](F),TIMING.attack[grade(who)]);if(!F.result)cpuMove(F,TIMING.defend[grade(who)]);}win+=F.result==='win';draws+=F.result==='draw';turns+=F.turns;}return{win:win/n*100,draws:draws/n*100,turns:turns/n};};
+globalThis.playBoss=(who,r,k,n)=>{let win=0,turns=0,ok=true;for(let i=0;i<n;i++){const X=newBossFight(BOSSES[k],team(r));while(!X.result){const b={hp:X.b.hp,cats:X.me.map(f=>f.hp),pos:[...X.pos]},m=boss[who==='auto'?'mash':who](X),ev=bossRound(X,...m,TIMING.attack[grade(who)],TIMING.defend[grade(who)]);ok&&=replay(X,b,ev);}win+=X.result==='win';turns+=X.turns;}return{win:win/n*100,turns:turns/n,ok};};`,ctx);
 const show=o=>`${o.win.toFixed(0)}% wins in ${o.turns.toFixed(0)} turns`;
 for(const r of ['N','R','SR','SSR']){
-  const [a,b,c]=['random','mash','reader'].map(p=>ctx.playDuel(p,r,1200));
-  console.log(`3v3 ${r}: random ${show(a)} | hardest hit ${show(b)} | reads the opponent ${show(c)}`);
-  assert.ok(a.win<42&&b.win>42&&b.win<82&&c.win>70&&c.win>b.win+8,'thinking should pay, and nobody should be shut out');assert.ok(c.draws<2&&c.turns<22);
+  const [a,b,c,d]=['random','mash','reader','auto'].map(p=>ctx.playDuel(p,r,1000));
+  console.log(`3v3 ${r}: random ${show(a)} | hardest hit ${show(b)} | reads the opponent ${show(c)} | automatic timing ${show(d)}`);
+  assert.ok(d.win>40,'playing without the timing ring must stay viable');
+  assert.ok(a.win<42&&b.win>45&&b.win<88&&c.win>80&&c.win>b.win+8,'thinking should pay, and nobody should be shut out');assert.ok(c.draws<2&&c.turns<22);
 }
 for(const k of [0,1,2])for(const r of ['N','SR','SSR']){
   const [a,b,c]=['random','mash','reader'].map(p=>ctx.playBoss(p,r,k,700));
   console.log(`boss ${k+1} ${r}: random ${show(a)} | hardest hit ${show(b)} | reads the boss ${show(c)}`);
-  assert.ok(a.ok&&b.ok&&c.ok,'the replay must match the engine');assert.ok(c.win>40&&c.win>=b.win&&c.turns<18);
+  assert.ok(a.ok&&b.ok&&c.ok,'the replay must match the engine');assert.ok(c.win>60&&c.win>=b.win&&c.turns<20);
 }

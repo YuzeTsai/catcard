@@ -19,7 +19,7 @@ jobs:
       - name: Check JavaScript and card assets
         run: |
           for f in app battle boss engine fx gift home story version; do node --check site/$f.js; done
-          for f in cloud merge; do node --input-type=module --check < site/$f.js; done
+          for f in arena3d cloud merge; do node --input-type=module --check < site/$f.js; done
           node scripts/validate.mjs
           node scripts/test-sync.mjs
           node scripts/test-battle.mjs

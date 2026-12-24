@@ -14,6 +14,9 @@ for (const card of cards) {
   assert(typeof card.image === 'string' && card.image.startsWith('assets/'), 'Use local card images');
   assert(!card.image.includes('..'), 'Image must remain inside assets');
   if (card.base) assert(rarities.has(card.base), `Card ${card.id} has an unknown base rarity`);
+  assert(Array.isArray(card.cut) && card.cut.length === 5 && card.cut.every(Number.isFinite), `Card ${card.id} has no cut-out: run python3 scripts/make-cutouts.py on a Mac`);
+  await access(path.join(site, `assets/cut/cat-${card.id}.webp`));
+  if (card.ex) assert([undefined, 1].includes(card.ex.guard), `Card ${card.id}: ex.guard must be 1`);
   assert(['萌', '懶', '皮'].includes(card.type), `Card ${card.id} needs a type (萌/懶/皮)`);
   if (card.rarity === 'SSR' || card.rarity === 'SEC') assert(card.ex && typeof card.ex.n === 'string', `Card ${card.id} needs an exclusive skill (ex)`);
   await access(path.join(site, card.image));

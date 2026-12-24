@@ -10,7 +10,7 @@ A free card-collecting game made from photos of our own cats. It runs in any bro
 
 Turn everyday cat photos into a collectible card set: look after your cat, finish daily tasks to earn pack tickets, open packs to collect every cute moment, then form a team of three and fight in Meow Battle. Finish a short story adventure to adopt a kitten of your own, which lives on the home page, shares your daily tasks and boosts your team in battle.
 
-- **119 cards** in four series (VOL.01 to VOL.04), with four rarities (N / R / SR / SSR) and secret cards (SEC).
+- **126 cards** in five series (VOL.01 to VOL.05), with four rarities (N / R / SR / SSR) and secret cards (SEC).
 - **Pure web game**: no backend, no accounts, no AI API calls, no paid draws.
 - **Progress is stored in your own browser**. Move it between devices with a save code, or optionally sign in with Google to sync it to the cloud.
 
@@ -39,6 +39,8 @@ Turn everyday cat photos into a collectible card set: look after your cat, finis
 
 **Meow Battle (3 v 3)**
 - Pick 3 cards in the Battle arena. If you do not have enough, teammates are lent to you. The computer's team matches the rarity of yours.
+- **3D arena:** the cats are cut out of their photos and jump out of their cards to fight. Phones without 3D support, or with "reduce motion" on, get a flat arena automatically.
+- **Timing:** tap when the ring meets the line. A perfect hit deals ×1.3 damage and a perfect dodge halves what you take. The timing button switches to automatic.
 - **Read the cat:** before acting, the opponent shows a tell and the expected damage. Attack, curl up into a loaf to guard, swap cats, or use a skill.
 - **Type triangle:** ⚡ Naughty beats 💤 Lazy, 💤 Lazy beats 💗 Cute, 💗 Cute beats ⚡ Naughty. An advantage deals ×1.5 damage and a disadvantage ×0.7.
 - **Stats:** Mood (health), Cuteness (attack) and Fluff Shield (defense), set by rarity. A cat whose mood hits zero simply "doesn't want to play any more".
@@ -54,6 +56,13 @@ Turn everyday cat photos into a collectible card set: look after your cat, finis
 Everything runs in the browser. Clearing browser data clears progress, and each browser, device and domain keeps its own save. To switch devices, either press **Copy save code** in the page footer and paste it with **Restore save** on the new device, or press **Sign in with Google** on both and your progress is merged automatically. Signing in is optional; the whole game works without it.
 
 ## Changelog
+
+### v6.0 · They jumped out of their cards (2026-12-24)
+- Battles and bosses are now a real **3D scene** (Three.js, downloaded only when a battle starts) with lighting, reflections, camera work and music. Each type attacks in its own way.
+- Every cat was **cut out of its photo**. It leaps out of its card in battle and pops out of the frame in the card detail.
+- Added **timing** for attacks and dodges, with an automatic mode.
+- Added 7 VOL.05 cards (#120–#126), 126 cards in total.
+- Fixed the guard effect of some exclusive skills, which did nothing in v5.0.
 
 ### v5.0 · A cat you can touch, a battle you can read (2026-12-24)
 - **Home** is now a window scene with your companion: stroking, bond levels, light and weather by time and season, greetings based on what you did, and three showcase cards you choose.
@@ -137,7 +146,7 @@ For the first deployment, set **Settings → Pages → Build and deployment → 
 
 ```sh
 for f in app battle boss engine fx gift home story version; do node --check site/$f.js; done
-for f in cloud merge; do node --input-type=module --check < site/$f.js; done
+for f in arena3d cloud merge; do node --input-type=module --check < site/$f.js; done
 node scripts/validate.mjs
 node scripts/test-sync.mjs
 node scripts/test-battle.mjs
@@ -148,13 +157,14 @@ git push origin main
 
 ### Adding cards
 
-Put the image in `site/assets/`, run `python3 scripts/make-thumbs.py` (needs Pillow) to make its thumbnail, and add an entry to `site/cards.json`. Keep the `id` of existing cards so players' collections stay matched. The number of everyday cards is counted automatically.
+Put the image in `site/assets/`, add an entry to `site/cards.json`, then run `python3 scripts/make-thumbs.py` (thumbnail, needs Pillow) and `python3 scripts/make-cutouts.py` (cut-out, needs macOS 14+, Pillow and numpy). Keep the `id` of existing cards so players' collections stay matched. The number of everyday cards is counted automatically.
 
 | Field | Required | Notes |
 |---|---|---|
 | `id`, `name`, `rarity`, `image` | yes | Card number, name, rarity (N / R / SR / SSR / SEC), image under `assets/` |
 | `type` | yes | Battle type: `萌` (Cute), `懶` (Lazy) or `皮` (Naughty) |
-| `ex` | SSR and SEC | Exclusive skill, e.g. `{"n":"鼻尖碰碰","hit":18,"pierce":true}`; fields are described at the top of `site/engine.js` |
+| `ex` | SSR and SEC | Exclusive skill, e.g. `{"n":"鼻尖碰碰","hit":18,"pierce":true}` (guarding is `"guard":1`); fields are described at the top of `site/engine.js` |
+| `cut` | generated | Where the cut-out cat sits in the photo, written by `make-cutouts.py` |
 | `story` | optional | One-line story shown in the card detail |
 | `series` | optional | The VOL number on the card face; defaults to VOL.01 |
 | `base` | optional | Rarity whose battle stats and skill count the card uses (e.g. `"R"` for a secret card with R stats) |
@@ -200,13 +210,15 @@ Also add the site's domain under Authentication → Settings → Authorized doma
 - `site/play.css`: styles for the window, packs and arena
 - `site/story.js`: story adventure (script, the 5 companion kittens and their bonuses)
 - `site/engine.js`: rules, skills and stats for battles and bosses
-- `site/battle.js`: 3 v 3 arena, team picker and team codes
+- `site/arena3d.js`: the 3D stage (scene, cats, camera and move effects)
+- `site/battle.js`: 3 v 3 battle flow, timing, team picker and team codes
 - `site/boss.js`: boss fights
 - `site/cloud.js`: Google sign-in and cloud sync (Firebase)
 - `site/merge.js`: rules for merging two saves
 - `scripts/test-sync.mjs`: multi-device sync test (nothing to install)
 - `scripts/test-battle.mjs`: plays thousands of fights to check balance
 - `scripts/make-thumbs.py`: makes card thumbnails
+- `scripts/make-cutouts.py`, `scripts/cutout.swift`: cut the cats out of their photos
 - `site/version.js`: update pop-up (version number, highlights and the developer's note)
 - `site/gift.js`: automatic delivery of limited gift cards and the gift pop-up
 - `site/cards.json`: card data
