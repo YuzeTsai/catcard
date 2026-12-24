@@ -17,6 +17,7 @@ for (const card of cards) {
   assert(['萌', '懶', '皮'].includes(card.type), `Card ${card.id} needs a type (萌/懶/皮)`);
   if (card.rarity === 'SSR' || card.rarity === 'SEC') assert(card.ex && typeof card.ex.n === 'string', `Card ${card.id} needs an exclusive skill (ex)`);
   await access(path.join(site, card.image));
+  await access(path.join(site, card.image.replace('assets/', 'assets/thumb/'))).catch(() => assert.fail(`Card ${card.id} has no thumbnail: run python3 scripts/make-thumbs.py`));
 }
 for (const tier of rarities) assert(cards.some(card => card.rarity === tier), `Missing ${tier} card pool`);
 const html = await readFile(path.join(site, 'index.html'), 'utf8');

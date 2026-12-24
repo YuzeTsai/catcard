@@ -65,9 +65,9 @@ function cpuPick(f){
 function cpuTeam(mine){// opponent cards match your rarity, sometimes one tier off
   const used=new Set();
   return mine.map(f=>{
-    const i=RARITIES.indexOf(f.card.rarity),u=randomUnit();
-    const r=RARITIES[f.card.rarity==='SEC'?i:u<.6?i:u<.8?Math.max(0,i-1):Math.min(3,i+1)];
-    const pool=cards.filter(c=>c.rarity===r&&!used.has(c.id));
+    const rank=f.card.base||f.card.rarity,i=RARITIES.indexOf(rank),u=randomUnit();// 奶貓 is SEC in name but fights like an R
+    const r=RARITIES[rank==='SEC'?i:u<.6?i:u<.8?Math.max(0,i-1):Math.min(3,i+1)];
+    const pool=cards.filter(c=>c.rarity===r&&!c.gift&&!used.has(c.id));
     const c=pool[Math.floor(randomUnit()*pool.length)];
     used.add(c.id);return fighter(c);
   });
@@ -89,18 +89,20 @@ async function copyText(text,done){try{await navigator.clipboard.writeText(text)
 // ---- UI ----
 let B=null;
 const ownedCards=()=>cards.filter(c=>state.owned[c.id]).sort((a,b)=>RARITIES.indexOf(b.rarity)-RARITIES.indexOf(a.rarity)||a.id-b.id);
-function tile(c,sel){return `<button class="bt-tile ${sel?'sel':''}" type="button" data-pick="${c.id}" data-type="${c.type}"><img src="${c.image}" alt="" loading="lazy"><span class="bt-tile-name">${c.name}</span><span class="bt-tile-meta">${TYPE_ICON[c.type]}${c.type}・${c.rarity}</span></button>`;}
+function tile(c,sel){return `<button class="bt-tile ${sel?'sel':''}" type="button" data-pick="${c.id}" data-type="${c.type}"><img src="${thumb(c)}" alt="" loading="lazy"><span class="bt-tile-name">${c.name}</span><span class="bt-tile-meta">${TYPE_ICON[c.type]}${c.type}・${c.rarity}</span></button>`;}
+const LOAN=[41,50,54];// one of each type, lent to anyone without a full team, so an invited friend can play at once
+const myTeam=()=>[...state.team,...LOAN.filter(id=>!state.team.includes(id))].slice(0,3);
 function renderBattleView(){
   if(!cards.length||!$('#bt-pool'))return;
   const mine=ownedCards(),ids=new Set(mine.map(c=>c.id));
   state.team=(state.team||[]).filter(id=>ids.has(id)).slice(0,3);
-  $('#bt-team').innerHTML=[0,1,2].map(i=>{const c=cards.find(x=>x.id===state.team[i]);return c?tile(c,true):'<div class="bt-slot">空位</div>';}).join('');
+  $('#bt-team').innerHTML=[0,1,2].map(i=>{const c=cards.find(x=>x.id===myTeam()[i]);return i<state.team.length?tile(c,true):`<div class="bt-loan">${tile(c,false).replace('data-pick','data-loan')}<em>借你</em></div>`;}).join('');
   $('#bt-pool').innerHTML=mine.map(c=>tile(c,state.team.includes(c.id))).join('');
   const need=Math.max(0,3-mine.length);
   $('#bt-pet').textContent=typeof activeKitten==='function'&&activeKitten()?`🐾 夥伴 ${petName()} 的加成：${activeKitten().auraText}`:'🐾 到「冒險」領養一隻小貓，牠會在對戰時為你的隊伍加成。';
-  $('#bt-start').disabled=state.team.length<3;
-  ['#bt-copy-code','#bt-copy-link','#bt-friend-go'].forEach(s=>$(s).disabled=state.team.length<3);
-  $('#bt-note').textContent=need?`還需要再收集 ${need} 張卡，才能組成隊伍。`:state.team.length<3?`再選 ${3-state.team.length} 張卡出戰。`:'隊伍準備好了！';
+  $('#bt-start').disabled=false;
+  $('#bt-friend-go').disabled=false;['#bt-copy-code','#bt-copy-link'].forEach(s=>$(s).disabled=state.team.length<3);
+  $('#bt-note').textContent=state.team.length===3?'隊伍準備好了！':`空位先借你${need?'隊友':'隊友，也可以從下面自己選'}，可以直接開戰。`;
 }
 function pickCard(id){
   id=Number(id);if(!state.owned[id])return;
@@ -177,9 +179,8 @@ function finish(win){
   say([msg]);$('#bt-again').hidden=false;
 }
 function startBattle(friend){// friend = card ids of a friend's team (played by the computer), none = random opponent
-  if(state.team.length<3)return;
   ensureDaily();
-  const aura=typeof activeAura==='function'?activeAura():{},me=state.team.map(id=>fighter(cards.find(c=>c.id===id),aura));
+  const aura=typeof activeAura==='function'?activeAura():{},me=myTeam().map(id=>fighter(cards.find(c=>c.id===id),aura));
   B={me,cpu:friend?friend.map(id=>fighter(cards.find(c=>c.id===id))):cpuTeam(me),friend:friend||null,mi:0,ci:0,turns:0,over:false,busy:false,date:taipeiDate(),run:(B?.run||0)+1};
   $('#bt-again').hidden=true;
   tick(B.me[0]);renderBattle();

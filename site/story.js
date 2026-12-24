@@ -71,7 +71,7 @@ function adopt(){
   if(!state.pets[k.id])state.pets[k.id]={n:cleanName(input?input.value:'',k.name)};
   state.pet=k.id;save();renderStats();
   toast(`「${state.pets[k.id].n}」成為你的夥伴了 ✦`);
-  S.mode='intro';showTab('draw');requestAnimationFrame(()=>$('#pet-section').scrollIntoView({behavior:'smooth',block:'center'}));
+  S.mode='intro';showTab('draw');requestAnimationFrame(()=>window.scrollTo({top:0,behavior:'smooth'}));
 }
 function renderStory(){
   const el=$('#story-body');if(!el)return;
@@ -86,13 +86,6 @@ function renderStory(){
     el.innerHTML=`<p class="eyebrow">故事結束</p><div class="ending"><img src="${k.photo}" alt="${k.coat}"><div><h2>${mine?`你又遇見了 ${esc(mine.n)}`:`你遇見了一隻${k.coat}`}</h2><p class="story-lead">${k.title}</p></div></div><p class="story-text">${k.end}</p><p class="pet-aura">🐾 對戰加成：${k.auraText}</p>${mine?`<button class="primary" data-story="home">回首頁看 ${esc(mine.n)} ↗</button><p class="story-lead">牠已經在你家了。換個選擇，說不定能遇見別的小貓。</p>`:`<label class="story-label" for="story-name">幫牠取個名字</label><input id="story-name" type="text" maxlength="8" value="${k.name}" autocomplete="off"><button class="primary" data-story="adopt">帶牠回家 ↗</button>`}`;
   }
 }
-function renderPet(){
-  const el=$('#pet-panel');if(!el)return;
-  const k=activeKitten();
-  if(!k){el.innerHTML=`<div class="pet-empty"><div><p class="eyebrow">STORY MODE</p><h2>雨夜裡，有一聲喵在等你。</h2><p>走一段小小的冒險，領養一隻屬於你的小貓。牠會住在這裡，陪你完成每日任務，還會在對戰時幫你加成。</p></div><button class="primary" data-story="open">開啟故事冒險 ↗</button></div>`;return;}
-  const mine=state.pets[k.id],done=state.daily.tasks.length,others=KITTENS.filter(x=>state.pets[x.id]&&x.id!==k.id);
-  el.innerHTML=`<img class="pet-photo" src="${k.photo}" alt="${esc(mine.n)}"><div class="pet-main"><p class="eyebrow">MY COMPANION</p><h2 class="pet-name">${esc(mine.n)}</h2><p class="pet-line">${k.coat}・${k.title}</p><p class="pet-aura">🐾 對戰加成：${k.auraText}</p><p class="pet-line">今天已經照顧 ${esc(mine.n)} ${done} / ${DAILY_TASKS.length} 項</p></div><div class="pet-side">${others.map(x=>`<button class="pet-switch" data-pet="${x.id}" title="換成 ${esc(state.pets[x.id].n)}"><img src="${x.photo}" alt="${esc(state.pets[x.id].n)}"></button>`).join('')}<button class="secondary" data-story="open">${Object.keys(state.pets).length<KITTENS.length?'再去冒險 ↗':'重溫故事 ↗'}</button></div>`;
-}
 function openStory(){S.mode='intro';showTab('story');}
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-story],[data-choice],[data-pet]');if(!b)return;
@@ -101,5 +94,3 @@ document.addEventListener('click',e=>{
   const a=b.dataset.story;
   if(a==='open')openStory();else if(a==='start')startStory();else if(a==='adopt')adopt();else if(a==='home'){S.mode='intro';showTab('draw');}
 });
-if(typeof cards!=='undefined'&&cards.length)renderStats();
-renderPet();

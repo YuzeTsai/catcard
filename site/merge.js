@@ -19,15 +19,23 @@ function mergeStreak(a,b){
   return{last:late.last,n:late.n>=gap?Math.max(late.n,early.n+gap):late.n};// runs that touch are one run
 }
 
+// Per-kitten bond only grows; the newest showcase choice wins; boss clears keep the higher count.
+function mergeExtras(a,b){
+  const pets={...b.pets,...a.pets};
+  for(const id of Object.keys(pets)){const x=a.pets[id]||{},y=b.pets[id]||{},bond=max(x.b,y.b),d=[x.d||'',y.d||''].sort()[1];pets[id]={n:pets[id].n,...(bond?{b:bond}:{}),...(d?{d}:{})};}
+  const boss={};for(const s of [a.boss,b.boss])for(const [k,v] of Object.entries(s||{}))boss[k]=max(boss[k],v);
+  return{pets,boss,hero:(b.hero?.t||0)>(a.hero?.t||0)?b.hero:a.hero};
+}
 // No shared history (first sign-in on this device): keep the larger side of everything, so progress moved by save code is not doubled.
+const untouched=s=>!s.packs&&!s.wins&&!(s.daily.tasks||[]).length;// a new device's welcome tickets are not income
 export function mergeMax(a,b){
-  const owned={};
+  const owned={},ta=untouched(a)&&!untouched(b)?0:a.tickets,tb=untouched(b)&&!untouched(a)?0:b.tickets;
   for(const s of [a,b])for(const [k,v] of Object.entries(s.owned))owned[k]=max(owned[k],v);
-  const pets={...b.pets,...a.pets},{daily}=mergeDaily(null,a.daily,b.daily);
+  const {daily}=mergeDaily(null,a.daily,b.daily);
   if(a.daily.date===b.daily.date)daily.games=max(a.daily.games,b.daily.games);
   const claim=a.daily.date===b.daily.date&&daily.bonus&&!a.daily.bonus&&!b.daily.bonus?1:0;
-  return{owned,packs:max(a.packs,b.packs),tickets:max(a.tickets,b.tickets)+claim,best:max(a.best,b.best),wins:max(a.wins,b.wins),
-    team:a.team.length?a.team:b.team,pets,pet:a.pet||b.pet,badges:uniq(a.badges,b.badges),streak:mergeStreak(a.streak,b.streak),daily};
+  return{owned,packs:max(a.packs,b.packs),tickets:max(ta,tb)+claim,best:max(a.best,b.best),wins:max(a.wins,b.wins),
+    team:a.team.length?a.team:b.team,...mergeExtras(a,b),pet:a.pet||b.pet,badges:uniq(a.badges,b.badges),streak:mergeStreak(a.streak,b.streak),daily};
 }
 
 // These only ever grow. If one shrank, that side was reset or restored from an old code and is not a continuation of `base`.
@@ -44,5 +52,5 @@ export function merge3(base,a,b,giftIds=[]){
   }
   const {daily,fix}=mergeDaily(base.daily,a.daily,b.daily);
   return{owned,packs:add('packs'),tickets:Math.max(0,a.tickets+b.tickets-base.tickets+fix),best:max(a.best,b.best),wins:add('wins'),
-    team:pick('team'),pets:{...b.pets,...a.pets},pet:pick('pet'),badges:uniq(a.badges,b.badges),streak:mergeStreak(a.streak,b.streak),daily};
+    team:pick('team'),...mergeExtras(a,b),pet:pick('pet'),badges:uniq(a.badges,b.badges),streak:mergeStreak(a.streak,b.streak),daily};
 }

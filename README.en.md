@@ -115,7 +115,7 @@ The game source lives in `site/`. There is nothing to install or build.
 For the first deployment, set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**. After that, every push to `main` runs the checks and publishes to GitHub Pages.
 
 ```sh
-for f in app battle story gift version; do node --check site/$f.js; done
+for f in app battle fx gift home story version; do node --check site/$f.js; done
 for f in cloud merge; do node --input-type=module --check < site/$f.js; done
 node scripts/validate.mjs
 node scripts/test-sync.mjs

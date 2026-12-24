@@ -10,7 +10,7 @@ const server={docs:{},ver:{}};
 const device=()=>({store:new Map(),tabs:[]});
 class El{constructor(){this.style={};this.dataset={};this.classList={add(){},remove(){},toggle(){}};this.on={};}addEventListener(t,f){this.on[t]=f;}querySelectorAll(){return[];}close(){}showModal(){}scrollIntoView(){}}
 async function openTab(dev,uid,opt={}){
-  const els={},on={},net={mode:'ok'},tab={net,on};
+  const els={},on={},net={mode:'ok'},tab={net,on};if(!opt.fresh&&!dev.store.size)dev.store.set('meowverse-collection-v1','{"owned":{}}');// not a first visit, so no welcome tickets
   const el=k=>els[k]??=new El();
   const localStorage={getItem:k=>dev.store.get(k)??null,setItem(k,v){const oldValue=dev.store.get(k)??null;dev.store.set(k,String(v));for(const t of dev.tabs)if(t!==tab&&!t.frozen)t.on.storage?.forEach(f=>f({key:k,oldValue,newValue:String(v)}));}};
   const listen=(t,f)=>(on[t]??=[]).push(f);
@@ -86,7 +86,7 @@ await test('a second account on the same device does not absorb the first',async
   const dev=device(),v=u+'-friend';let P=await openTab(dev,u);P.run('state.packs=30;state.owned={1:3};state.pets={orange:{n:"小橘"}};state.pet="orange";save()');await P.login();
   P.net.mode='offline';P.run(EARN);P.close();
   let Q=await openTab(dev,v);await Q.login();assert.ok(Q.reloaded);Q.close();
-  Q=await openTab(dev,v);await Q.login();assert.equal(Q.get().packs,0);assert.deepEqual(Q.get().pets,{});assert.equal(cloud(v).packs,0);Q.run(EARN);await Q.sync();Q.close();
+  Q=await openTab(dev,v);await Q.login();assert.equal(Q.get().packs,0);assert.deepEqual(Q.get().pets,{});assert.equal(cloud(v).packs,0);assert.equal(Q.get().tickets,3);Q.run('state.tickets=0;save()');Q.run(EARN);await Q.sync();Q.close();
   P=await openTab(dev,u);await P.login();assert.ok(P.reloaded);P.close();
   P=await openTab(dev,u);await P.login();assert.equal(P.get().packs,30);assert.equal(P.get().tickets,1);assert.equal(cloud(u).tickets,1);assert.equal(cloud(v).tickets,1);
 });
@@ -115,6 +115,16 @@ await test('an unreadable cloud save is left alone',async u=>{
 await test('the gift card stays single and guest progress is inherited',async u=>{
   const A=await openTab(device(),u);A.run(EARN);A.gift();await A.login();const B=await openTab(device(),u);B.gift();B.run('state.owned[3]=2;save()');await B.login();await A.sync();
   assert.equal(A.get().owned[119],1);assert.equal(A.get().owned[3],2);assert.equal(A.get().tickets,1);
+});
+await test('welcome tickets are given once, not once per device',async u=>{
+  const A=await openTab(device(),u,{fresh:true});assert.equal(A.get().tickets,3);for(let i=0;i<3;i++)A.run(pack(1,2,3));await A.login();
+  const B=await openTab(device(),u,{fresh:true});assert.equal(B.get().tickets,3);await B.login();await A.sync();
+  assert.equal(B.get().tickets,0);assert.equal(A.get().tickets,0);assert.equal(B.get().packs,3);
+});
+await test('bond, showcase and boss clears survive two devices',async u=>{
+  const [A,B]=await pair(u);A.run('state.pets={white:{n:"小雲",b:5,d:"2026-12-23"}};state.pet="white";state.owned={1:1,2:1};state.hero={ids:[1],t:10};save()');await A.sync();await B.sync();
+  A.run('state.pets.white.b=9;state.boss={vacuum:1};save()');B.run('state.pets.white.d="2026-12-24";state.hero={ids:[2,1],t:20};state.boss={bath:2};save()');await A.sync();await B.sync();await A.sync();
+  for(const s of [A.get(),B.get()]){assert.deepEqual(s.pets.white,{n:'小雲',b:9,d:'2026-12-24'});assert.deepEqual(s.hero,{ids:[2,1],t:20});assert.deepEqual(s.boss,{vacuum:1,bath:2});}
 });
 await test('400 random histories on three devices with a bad network converge exactly',async u0=>{
   for(let r=0;r<400;r++){

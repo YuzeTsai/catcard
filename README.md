@@ -115,7 +115,7 @@ python3 -m http.server 8000 --directory site
 第一次發布，請在儲存庫 **Settings → Pages → Build and deployment → Source** 選 **GitHub Actions**。之後推送到 `main`，工作流程會檢查程式與卡圖，再自動發布 GitHub Pages。
 
 ```sh
-for f in app battle story gift version; do node --check site/$f.js; done
+for f in app battle fx gift home story version; do node --check site/$f.js; done
 for f in cloud merge; do node --input-type=module --check < site/$f.js; done
 node scripts/validate.mjs
 node scripts/test-sync.mjs

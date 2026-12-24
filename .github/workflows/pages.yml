@@ -18,7 +18,7 @@ jobs:
           node-version: '22'
       - name: Check JavaScript and card assets
         run: |
-          for f in app battle story gift version; do node --check site/$f.js; done
+          for f in app battle fx gift home story version; do node --check site/$f.js; done
           for f in cloud merge; do node --input-type=module --check < site/$f.js; done
           node scripts/validate.mjs
           node scripts/test-sync.mjs
