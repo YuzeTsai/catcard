@@ -23,6 +23,7 @@ function showUpdate(){
   $('#update-note').textContent=UPDATE.note;
   $('#update-log').href=UPDATE_LOG;
   if(!$('#update-dialog').open)$('#update-dialog').showModal();
+  $('#update-dialog').scrollTop=0;
 }
 function markSeen(){try{localStorage.setItem(SEEN_KEY,UPDATE.version);}catch{}}
 $('#show-update').textContent=`v${UPDATE.version} 更新說明`;

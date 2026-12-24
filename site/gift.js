@@ -15,7 +15,7 @@ function showGift(c){
   $('#gift-dev').hidden=!c.giftNote;
   $('#gift-left').textContent=n<GIFT_MAX_SHOWS?`這則提醒還會再出現 ${GIFT_MAX_SHOWS-n} 次`:'這是最後一次提醒，卡片已收藏在你的圖鑑裡';
   window.giftShowing=true;
-  $('#gift-dialog').showModal();
+  $('#gift-dialog').showModal();$('#gift-dialog').scrollTop=0;// opening focuses the button, which scrolls the title away on phones
   if(window.FX){FX.sfx('SEC');FX.burst($('#gift-card'),{n:60,power:420,colors:['#f5d18e','#fff','#d7ed8b','#ff9ed2'],life:1.4});FX.show($('#gift-card .card'));}
 }
 function runGifts(){
